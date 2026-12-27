@@ -230,7 +230,7 @@ function line(a,b,cls,label,i){
   <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${2.2/k}" ${cls==='cal'?`stroke-dasharray="${8/k} ${4/k}"`:''} ${cls==='pre'?'opacity=".6"':''}/>
   ${[a,b].map(p=>`<line x1="${p.x-nx}" y1="${p.y-ny}" x2="${p.x+nx}" y2="${p.y+ny}" stroke="${col}" stroke-width="${2/k}"/><circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${col}" stroke-width="${2/k}"/>`).join('')}
   ${label?`<text x="${mx}" y="${my}" transform="rotate(${deg} ${mx} ${my}) translate(0 ${-9/k})" text-anchor="middle" font-size="${13/k}" font-weight="600" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${4/k}" paint-order="stroke">${label}</text>`:''}
-  ${i?`<g transform="rotate(${deg} ${mx} ${my}) translate(0 ${13/k})"><circle cx="${mx}" cy="${my}" r="${8/k}" fill="#12a150" stroke="#fff" stroke-width="${1.5/k}"/><text x="${mx}" y="${my}" dy=".35em" text-anchor="middle" font-size="${10/k}" font-weight="700" font-family="Inter,sans-serif" fill="#fff">${i}</text></g>`:''}</g>`}
+  ${i?`<g transform="translate(${-Math.sin(deg*Math.PI/180)*13/k} ${Math.cos(deg*Math.PI/180)*13/k})"><circle cx="${mx}" cy="${my}" r="${8/k}" fill="#12a150" stroke="#fff" stroke-width="${1.5/k}"/><text x="${mx}" y="${my}" dy=".35em" text-anchor="middle" font-size="${10/k}" font-weight="700" font-family="Inter,sans-serif" fill="#fff">${i}</text></g>`:''}</g>`}
 function drawOv(){
   ov.setAttribute('viewBox',`0 0 ${pageW} ${pageH}`);let h='';const c=st.cal;
   if(c&&c.a&&c.page===pageNum)h+=line(c.a,c.b,'cal','масштаб: '+fmt(c.real));
