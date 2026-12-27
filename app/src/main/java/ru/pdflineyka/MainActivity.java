@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setSupportZoom(false);               // зумом управляет само приложение
         s.setBuiltInZoomControls(false);
+        s.setTextZoom(100);                    // не увеличивать шрифты вслед за системными настройками
 
         // Файлы приложения отдаются как https://appassets.androidplatform.net/assets/...
         // PDF, пришедший из другого приложения, — как /shared/...
