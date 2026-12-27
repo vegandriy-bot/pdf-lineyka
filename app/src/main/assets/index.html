@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>PDF-Линейка</title>
+<meta name="claude:search" content="Простое приложение для измерения расстояний на PDF-чертежах. Пользователь открывает PDF, задаёт масштаб по отрезку известной длины и измеряет расстояние между двумя точками в миллиметрах, сантиметрах или метрах. Похоже на инструмент линейки в программах для просмотра чертежей: синяя полоса сверху, чертёж с зумом и панорамированием, панель с результатом.">
+<style>
+/* VOICE: точный инструмент, спокойный, без лишнего
+   IDEA: лист чертежа на столе, линейка инженера
+   PICTURE: сам чертёж — он и есть рабочая поверхность
+   COLOUR+TYPE: кобальтовая полоса, белый, оранжевый для масштаба; Space Grotesk + Inter
+   LAYOUT: шапка, чертёж на всю площадь, панель снизу (справа на широком экране) */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b1020,#e8ecf8);--mut:light-dark(#5a6378,#9aa3ba);--line:light-dark(#dde2ee,#232a40);--desk:light-dark(#e6eaf3,#141a2c);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--org:#ff6a1a;--zone:light-dark(#eef2ff,#141c38)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(min-width:900px){body{grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr)}header{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--blue);color:#fff;display:flex;align-items:center;gap:10px;padding:8px max(2vw,12px);flex-wrap:wrap}
+header h1{font:600 20px/1.1 'Space Grotesk',sans-serif;margin:0;display:flex;align-items:center;gap:8px;white-space:nowrap}
+header h1 svg{flex:none}
+.fname{font-size:13px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 80px}
+.hb{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.1);color:#fff;font-weight:600;white-space:nowrap}
+.hb:hover{background:rgba(255,255,255,.2)}
+.pg{display:flex;align-items:center;gap:4px;font-size:14px;white-space:nowrap}
+.pg .hb{padding:0;width:40px}
+.pg[hidden]{display:none}
+</style>
+<header>
+  <h1><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="8" width="24" height="10" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 8v4M10 8v6M14 8v4M18 8v6M22 8v4" stroke="#fff" stroke-width="1.6"/></svg>PDF-Линейка</h1>
+  <span class="fname" id="fname">Демо-чертёж</span>
+  <div class="pg" id="pg" hidden><button class="hb" id="prev" aria-label="Предыдущая страница">‹</button><span id="pgl">1 / 1</span><button class="hb" id="next" aria-label="Следующая страница">›</button></div>
+  <button class="hb" id="openb">Открыть PDF</button>
+  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+</header>
+
+<style>
+#vp{position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#vp.picking{cursor:crosshair}
+#stage{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 0 rgba(0,0,0,.06),0 10px 30px rgba(10,20,60,.18);background:#fff}
+#cv{display:block;width:100%;height:100%}
+#ov{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.hint{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;max-width:calc(100% - 20px);text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.12);pointer-events:none}
+.hint:empty{display:none}
+.hint b{color:var(--org)}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+.zoom button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.drop{position:absolute;inset:0;border:3px dashed var(--blue2);background:color-mix(in srgb,var(--blue) 12%,transparent);display:none;place-items:center;font-weight:600;font-size:18px}
+#vp.over .drop{display:grid}
+</style>
+<main id="vp" aria-label="Чертёж: перетаскивание — сдвиг, щипок или колесо — масштаб">
+  <div id="stage"><canvas id="cv"></canvas><svg id="ov"></svg></div>
+  <div class="hint" id="hint"></div>
+  <div class="zoom"><button id="zin" aria-label="Приблизить">+</button><button id="zout" aria-label="Отдалить">−</button><button id="zfit" aria-label="Вписать" style="font-size:14px">⤢</button></div>
+  <div class="drop">Отпустите PDF здесь</div>
+</main>
+
+<style>
+aside{border-top:1px solid var(--line);padding:12px max(2vw,12px) calc(12px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start;overflow:auto;max-height:46dvh;background:var(--bg)}
+@media(min-width:900px){aside{border-top:0;border-left:1px solid var(--line);max-height:none;padding:20px}}
+.read{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.big{font:600 clamp(30px,6vw,44px)/1.05 'Space Grotesk',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big small{font-size:.5em;color:var(--mut);margin-left:4px}
+.lab{font-size:13px;color:var(--mut)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tool{min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px;text-align:center;line-height:1.15}
+.tool[aria-pressed=true]{border-color:currentColor}
+#tcal{color:var(--org)}#tmeas{color:var(--blue2)}
+#tcal[aria-pressed=true]{background:color-mix(in srgb,var(--org) 12%,var(--bg))}
+#tmeas[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 12%,var(--bg))}
+.tool span{color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:transparent;min-width:48px;min-height:40px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.scale{background:var(--zone);border-radius:10px;padding:10px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.scale b{font-weight:600}
+.scale select{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:15px}
+.warn{color:var(--org)}
+details summary{cursor:pointer;font-weight:600;min-height:32px;display:flex;align-items:center;gap:8px}
+ol{list-style:none;margin:6px 0 0;padding:0}
+li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
+li .n{width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;display:grid;place-items:center;flex:none}
+li .v{flex:1;font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
+li .p{font-size:12px;color:var(--mut)}
+.x{width:40px;height:40px;border:0;background:transparent;font-size:20px;color:var(--mut);border-radius:8px}
+.x:hover{background:var(--zone);color:var(--ink)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.lnk{border:0;background:none;color:var(--blue2);font-weight:600;padding:6px 0;min-height:36px}
+.empty{color:var(--mut);font-size:14px;padding:6px 0}
+</style>
+<aside>
+  <div class="read">
+    <div><div class="lab" id="rlab">Последнее измерение</div><div class="big" id="big">—</div></div>
+    <div class="seg" role="group" aria-label="Единицы"><button data-u="mm">мм</button><button data-u="cm">см</button><button data-u="m">м</button></div>
+  </div>
+  <div class="tools">
+    <button class="tool" id="tcal" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14 L18 6" stroke="currentColor" stroke-width="2"/><circle cx="2.5" cy="14" r="2" fill="currentColor"/><circle cx="17.5" cy="6" r="2" fill="currentColor"/></svg><span>Задать масштаб</span></button>
+    <button class="tool" id="tmeas" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16M2 6v8M18 6v8" stroke="currentColor" stroke-width="2"/></svg><span>Измерить длину</span></button>
+  </div>
+  <div class="scale">
+    <div><div class="lab">Масштаб</div><b id="scl">не задан</b></div>
+    <select id="preset" aria-label="Стандартный масштаб чертежа">
+      <option value="">Стандартный…</option><option>1</option><option>5</option><option>10</option><option>20</option><option>25</option><option>50</option><option>100</option><option>200</option><option>500</option><option>1000</option>
+    </select>
+  </div>
+  <details open>
+    <summary>Измерения <span class="lab" id="cnt"></span></summary>
+    <ol id="list"></ol>
+    <div class="row"><button class="lnk" id="undo">Отменить последнее</button><button class="lnk" id="clear">Очистить всё</button></div>
+  </details>
+</aside>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(5,10,30,.45);display:grid;place-items:center;padding:16px;z-index:10}
+.modal[hidden]{display:none}
+.card{background:var(--bg);border-radius:14px;padding:20px;width:min(380px,100%);display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.card h2{font:600 22px/1.1 'Space Grotesk',sans-serif;margin:0}
+.card p{margin:0;color:var(--mut);font-size:14px}
+.in{display:flex;gap:8px}
+.in input{flex:1;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 12px;font-size:20px;font-weight:600}
+.in input:focus{border-color:var(--org);outline:none}
+.in select{min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px}
+.acts{display:flex;gap:8px;justify-content:flex-end}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
+.btn.pri{background:var(--org);border-color:var(--org);color:#fff}
+.err{color:#d0281b;font-size:14px;min-height:1em}
+</style>
+<div class="modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgt">
+  <form class="card" id="dlgf">
+    <h2 id="dlgt">Реальная длина отрезка</h2>
+    <p>Введите, сколько этот отрезок составляет в натуре — например, длину стены по размеру на чертеже.</p>
+    <div class="in"><input id="rlen" type="number" inputmode="decimal" step="any" min="0" placeholder="3500" required><select id="runit"><option value="mm">мм</option><option value="cm">см</option><option value="m">м</option></select></div>
+    <div class="err" id="derr"></div>
+    <div class="acts"><button type="button" class="btn" id="dcancel">Отмена</button><button class="btn pri">Сохранить масштаб</button></div>
+  </form>
+</div>
+
+<script src="pdf.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const vp=$('#vp'),stage=$('#stage'),cv=$('#cv'),ov=$('#ov'),hint=$('#hint');
+const U={mm:1,cm:10,m:1000},UN={mm:'мм',cm:'см',m:'м'};
+const PT_MM=25.4/72; // 1 pt PDF = 0.3528 мм на бумаге
+let doc=null,pageNum=1,pages=1,pageW=842,pageH=595,key='demo';
+let view={x:0,y:0,k:1},mode=null,pending=[],hover=null;
+let st={cal:null,meas:[]}; // cal:{a,b,real,mmpp,page,preset}
+let unit='mm',rsNow=0,rTimer=0,renderId=0;
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
+try{unit=localStorage.getItem('pdfruler:unit')||'mm'}catch(e){}
+
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const nf=(v,d)=>v.toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:0});
+function fmt(mm,u=unit){const v=mm/U[u];const d=u==='mm'?(v<100?1:0):u==='cm'?1:3;return nf(v,d)+' '+UN[u]}
+const realOf=(a,b)=>st.cal?dist(a,b)*st.cal.mmpp:null;
+
+function save(){try{localStorage.setItem('pdfruler:'+key,JSON.stringify(st))}catch(e){}}
+function load(){try{const s=JSON.parse(localStorage.getItem('pdfruler:'+key)||'null');if(s&&Array.isArray(s.meas))return s}catch(e){}return null}
+
+/* ---------- отрисовка листа ---------- */
+function drawDemo(ctx,rs){
+  const f=72/25.4/100,ox=150,oy=150,W=12000*f,H=7000*f,X=v=>ox+v*f,Y=v=>oy+v*f;
+  ctx.setTransform(rs,0,0,rs,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,pageW,pageH);
+  ctx.strokeStyle='#c9d1e3';ctx.lineWidth=.6;ctx.strokeRect(20,20,pageW-40,pageH-40);
+  ctx.strokeStyle='#111';ctx.lineWidth=300*f;ctx.lineJoin='miter';ctx.strokeRect(ox,oy,W,H);
+  ctx.lineWidth=150*f;ctx.beginPath();ctx.moveTo(X(3500),Y(0));ctx.lineTo(X(3500),Y(2600));ctx.moveTo(X(3500),Y(3500));ctx.lineTo(X(3500),Y(7000));
+  ctx.moveTo(X(3500),Y(4000));ctx.lineTo(X(7000),Y(4000));ctx.moveTo(X(7900),Y(4000));ctx.lineTo(X(12000),Y(4000));ctx.stroke();
+  ctx.lineWidth=.8;ctx.strokeStyle='#333';ctx.beginPath();ctx.arc(X(3500),Y(2600),900*f,Math.PI/2,Math.PI);ctx.stroke();
+  ctx.fillStyle='#e8eefc';ctx.fillRect(X(5200),Y(-150),1800*f,300*f);ctx.fillRect(X(9000),Y(6850),1800*f,300*f);
+  ctx.strokeStyle='#111';ctx.lineWidth=.5;ctx.strokeRect(X(5200),Y(-150),1800*f,300*f);ctx.strokeRect(X(9000),Y(6850),1800*f,300*f);
+  ctx.font='11px Inter,sans-serif';ctx.fillStyle='#111';ctx.textAlign='center';
+  const dim=(x1,x2,y,t)=>{ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(X(x1),y);ctx.lineTo(X(x2),y);[x1,x2].forEach(x=>{ctx.moveTo(X(x),y-6);ctx.lineTo(X(x),y+6);ctx.moveTo(X(x)-3,y+3);ctx.lineTo(X(x)+3,y-3)});ctx.stroke();ctx.fillText(t,(X(x1)+X(x2))/2,y-4)};
+  dim(0,3500,oy-34,'3500');dim(3500,12000,oy-34,'8500');dim(0,12000,oy-56,'12000');
+  ctx.save();ctx.translate(ox-40,oy+H/2);ctx.rotate(-Math.PI/2);ctx.fillText('7000',0,-4);ctx.restore();
+  ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(ox-40,oy);ctx.lineTo(ox-40,oy+H);ctx.stroke();
+  ctx.font='600 13px Inter,sans-serif';ctx.fillStyle='#555';
+  ctx.fillText('Спальня',X(1750),Y(3600));ctx.fillText('Гостиная',X(7750),Y(2000));ctx.fillText('Кухня',X(7750),Y(5600));
+  ctx.textAlign='left';ctx.strokeStyle='#111';ctx.strokeRect(pageW-230,pageH-80,210,60);
+  ctx.font='600 12px Inter,sans-serif';ctx.fillStyle='#111';ctx.fillText('План этажа',pageW-220,pageH-58);
+  ctx.font='11px Inter,sans-serif';ctx.fillText('М 1:100 · размеры в мм',pageW-220,pageH-38);
+}
+async function render(force){
+  const dpr=window.devicePixelRatio||1;
+  const want=Math.min(Math.max(view.k,.4)*dpr,Math.sqrt(14e6/(pageW*pageH)));
+  if(!force&&rsNow&&Math.abs(want-rsNow)/want<.2)return;
+  const id=++renderId,tmp=document.createElement('canvas');
+  tmp.width=Math.round(pageW*want);tmp.height=Math.round(pageH*want);
+  const ctx=tmp.getContext('2d');
+  if(doc){
+    try{const page=await doc.getPage(pageNum);if(id!==renderId)return;
+      await page.render({canvasContext:ctx,viewport:page.getViewport({scale:want})}).promise}
+    catch(e){if(id===renderId)setHint('Не удалось отрисовать страницу');return}
+  }else drawDemo(ctx,want);
+  if(id!==renderId)return;
+  rsNow=want;cv.width=tmp.width;cv.height=tmp.height;cv.getContext('2d').drawImage(tmp,0,0);
+}
+const schedule=()=>{clearTimeout(rTimer);rTimer=setTimeout(()=>render(),180)};
+
+/* ---------- вид ---------- */
+function apply(){stage.style.width=pageW+'px';stage.style.height=pageH+'px';
+  stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;drawOv();schedule()}
+function fit(){const r=vp.getBoundingClientRect();const k=Math.min((r.width-24)/pageW,(r.height-24)/pageH);
+  view={k,x:(r.width-pageW*k)/2,y:(r.height-pageH*k)/2};apply()}
+function zoomAt(mx,my,f){const k=Math.min(40,Math.max(.05,view.k*f));const px=(mx-view.x)/view.k,py=(my-view.y)/view.k;
+  view={k,x:mx-px*k,y:my-py*k};apply()}
+const local=e=>{const r=vp.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
+const toPt=e=>{const l=local(e);return{x:(l.x-view.x)/view.k,y:(l.y-view.y)/view.k}};
+
+/* ---------- оверлей ---------- */
+function line(a,b,cls,label,i){
+  const k=view.k,r=5/k,t=7/k,ang=Math.atan2(b.y-a.y,b.x-a.x),nx=-Math.sin(ang)*t,ny=Math.cos(ang)*t;
+  const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let deg=ang*180/Math.PI;if(deg>90)deg-=180;if(deg<-90)deg+=180;
+  const col=cls==='cal'?'#ff6a1a':'#1240e0';
+  return `<g>
+  <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${2.2/k}" ${cls==='cal'?`stroke-dasharray="${8/k} ${4/k}"`:''} ${cls==='pre'?'opacity=".6"':''}/>
+  ${[a,b].map(p=>`<line x1="${p.x-nx}" y1="${p.y-ny}" x2="${p.x+nx}" y2="${p.y+ny}" stroke="${col}" stroke-width="${2/k}"/><circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${col}" stroke-width="${2/k}"/>`).join('')}
+  ${label?`<text x="${mx}" y="${my}" transform="rotate(${deg} ${mx} ${my}) translate(0 ${-9/k})" text-anchor="middle" font-size="${13/k}" font-weight="600" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${4/k}" paint-order="stroke">${i?i+'.  ':''}${label}</text>`:''}</g>`}
+function drawOv(){
+  ov.setAttribute('viewBox',`0 0 ${pageW} ${pageH}`);let h='';const c=st.cal;
+  if(c&&c.a&&c.page===pageNum)h+=line(c.a,c.b,'cal','масштаб: '+fmt(c.real));
+  st.meas.forEach((m,i)=>{if(m.page===pageNum)h+=line(m.a,m.b,'m',st.cal?fmt(realOf(m.a,m.b)):'нет масштаба',i+1)});
+  if(pending.length){const a=pending[0],cls=mode==='cal'?'cal':'pre';
+    if(hover&&dist(a,hover)>0)h+=line(a,hover,cls,mode==='meas'&&st.cal?fmt(realOf(a,hover)):'');
+    else h+=`<circle cx="${a.x}" cy="${a.y}" r="${6/view.k}" fill="${mode==='cal'?'#ff6a1a':'#1240e0'}"/>`}
+  ov.innerHTML=h}
+
+/* ---------- панель ---------- */
+function setHint(t){hint.innerHTML=t}
+function modeHint(){
+  if(mode==='cal')setHint(pending.length?'Масштаб: <b>вторая точка</b> отрезка':'Масштаб: коснитесь <b>первой точки</b> отрезка известной длины');
+  else if(mode==='meas')setHint(!st.cal?'<b>Сначала задайте масштаб</b> — иначе длину не перевести в мм':pending.length?'Коснитесь <b>второй точки</b>':'Коснитесь <b>первой точки</b> измерения');
+  else setHint('');
+  vp.classList.toggle('picking',!!mode);
+  $('#tcal').setAttribute('aria-pressed',mode==='cal');$('#tmeas').setAttribute('aria-pressed',mode==='meas');
+}
+function setMode(m){mode=mode===m?null:m;pending=[];hover=null;modeHint();drawOv()}
+function ui(){
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===unit));
+  const c=st.cal;
+  $('#scl').innerHTML=!c?'<span class="warn">не задан</span>':c.preset?`1:${c.preset} <span class="lab">(по формату PDF)</span>`:`по отрезку ${fmt(c.real)}${c.page!==pageNum?' <span class="lab">(стр. '+c.page+')</span>':''}`;
+  $('#preset').value=c&&c.preset?String(c.preset):'';
+  const last=st.meas[st.meas.length-1];
+  $('#big').innerHTML=last&&c?fmt(realOf(last.a,last.b)).replace(/ (\S+)$/,'<small>$1</small>'):'—';
+  $('#rlab').textContent=last?'Измерение '+st.meas.length:'Последнее измерение';
+  $('#cnt').textContent=st.meas.length?'· '+st.meas.length:'';
+  $('#list').innerHTML=st.meas.length?st.meas.map((m,i)=>`<li><span class="n">${i+1}</span><span class="v">${c?fmt(realOf(m.a,m.b)):'нет масштаба'}</span>${pages>1?`<span class="p">стр. ${m.page}</span>`:''}<button class="x" data-i="${i}" aria-label="Удалить измерение ${i+1}">×</button></li>`).join(''):'<li class="empty">Пока ничего не измерено.</li>';
+  drawOv()}
+
+/* ---------- жесты ---------- */
+const ptrs=new Map();let g=null;
+function hitHandle(e){const p=toPt(e),R=22/view.k;let best=null,bd=R;
+  const test=(obj,arr)=>['a','b'].forEach(s=>{const d=dist(obj[s],p);if(d<bd){bd=d;best={obj,s,arr}}});
+  st.meas.forEach(m=>{if(m.page===pageNum)test(m)});if(st.cal&&st.cal.a&&st.cal.page===pageNum)test(st.cal,'cal');return best}
+vp.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.zoom'))return;
+  vp.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,local(e));
+  if(ptrs.size===1){const h=hitHandle(e);g={t:h?'drag':'tap',h,s:local(e),vx:view.x,vy:view.y}}
+  else if(ptrs.size===2){const [p,q]=[...ptrs.values()];g={t:'pinch',d0:dist(p,q),k0:view.k,m0:{x:(p.x+q.x)/2,y:(p.y+q.y)/2},vx:view.x,vy:view.y}}
+});
+vp.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)){if(mode&&pending.length&&e.pointerType==='mouse'){hover=toPt(e);drawOv()}return}
+  ptrs.set(e.pointerId,local(e));if(!g)return;const l=local(e);
+  if(g.t==='tap'&&dist(l,g.s)>7)g.t='pan';
+  if(g.t==='pan'){view.x=g.vx+l.x-g.s.x;view.y=g.vy+l.y-g.s.y;apply()}
+  else if(g.t==='drag'){g.moved=true;const p=toPt(e);g.h.obj[g.h.s]=p;
+    if(g.h.arr==='cal'){const c=st.cal;c.mmpp=c.real/dist(c.a,c.b)}ui()}
+  else if(g.t==='pinch'&&ptrs.size===2){const [p,q]=[...ptrs.values()];const d=dist(p,q),m={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
+    const k=Math.min(40,Math.max(.05,g.k0*d/g.d0)),px=(g.m0.x-g.vx)/g.k0,py=(g.m0.y-g.vy)/g.k0;view={k,x:m.x-px*k,y:m.y-py*k};apply()}
+  if(mode&&pending.length&&g.t!=='pinch'&&g.t!=='pan'){hover=toPt(e);drawOv()}
+});
+function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
+  if(g&&g.t==='tap'&&ptrs.size===0)addPoint(toPt(e));
+  if(g&&g.t==='drag'&&!g.moved&&ptrs.size===0&&mode)addPoint(toPt(e));
+  if(g&&g.t==='drag'&&g.moved)save();
+  if(ptrs.size===0)g=null;else if(g&&g.t==='pinch')g={t:'none'}}
+vp.addEventListener('pointerup',up);vp.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(!ptrs.size)g=null});
+vp.addEventListener('wheel',e=>{e.preventDefault();const l=local(e);zoomAt(l.x,l.y,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)))},{passive:false});
+
+function addPoint(p){
+  if(!mode){if(!st.meas.length)setHint('Нажмите <b>«Измерить длину»</b> или <b>«Задать масштаб»</b>');return}
+  pending.push(p);
+  if(pending.length===2){const [a,b]=pending;
+    if(dist(a,b)*view.k<4){pending=[a];return}
+    if(mode==='cal'){openDlg(a,b);return}
+    st.meas.push({a,b,page:pageNum});pending=[];hover=null;save();ui()}
+  modeHint();drawOv()}
+
+/* ---------- диалог масштаба ---------- */
+let calAB=null;
+function openDlg(a,b){calAB=[a,b];$('#derr').textContent='';$('#rlen').value='';$('#runit').value=unit;$('#dlg').hidden=false;setTimeout(()=>$('#rlen').focus(),30)}
+function closeDlg(){$('#dlg').hidden=true;pending=[];hover=null;calAB=null;modeHint();drawOv()}
+$('#dlgf').addEventListener('submit',e=>{e.preventDefault();
+  const v=parseFloat(String($('#rlen').value).replace(',','.'));
+  if(!(v>0)){$('#derr').textContent='Введите положительное число';return}
+  const real=v*U[$('#runit').value],[a,b]=calAB;
+  st.cal={a,b,real,mmpp:real/dist(a,b),page:pageNum};save();
+  mode=null;closeDlg();ui();setHint('Масштаб сохранён — теперь <b>«Измерить длину»</b>');setTimeout(()=>{if(!mode)setHint('')},2500)});
+$('#dcancel').onclick=closeDlg;
+$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
+
+/* ---------- кнопки ---------- */
+$('#tcal').onclick=()=>setMode('cal');
+$('#tmeas').onclick=()=>setMode('meas');
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{unit=b.dataset.u;try{localStorage.setItem('pdfruler:unit',unit)}catch(e){}ui()});
+$('#preset').onchange=e=>{const n=+e.target.value;if(!n)return;st.cal={preset:n,mmpp:PT_MM*n,real:0,page:pageNum};save();ui()};
+$('#list').onclick=e=>{const b=e.target.closest('.x');if(!b)return;st.meas.splice(+b.dataset.i,1);save();ui()};
+$('#undo').onclick=()=>{if(pending.length){pending=[];modeHint();drawOv();return}st.meas.pop();save();ui()};
+$('#clear').onclick=()=>{st.meas=[];save();ui()};
+$('#zin').onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1.4)};
+$('#zout').onclick=()=>{const r=vp.getBoundingClientRect();zoomAt(r.width/2,r.height/2,1/1.4)};
+$('#zfit').onclick=fit;
+document.addEventListener('keydown',e=>{if(!$('#dlg').hidden){if(e.key==='Escape')closeDlg();return}
+  if(e.key==='Escape'){mode=null;pending=[];modeHint();drawOv()}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('#undo').click()}
+  else if(e.target.tagName!=='INPUT'&&e.target.tagName!=='SELECT'){if(e.key==='m'||e.key==='ь')setMode('meas');if(e.key==='s'||e.key==='ы')setMode('cal')}});
+
+/* ---------- открытие PDF ---------- */
+$('#openb').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
+['dragenter','dragover'].forEach(t=>vp.addEventListener(t,e=>{e.preventDefault();vp.classList.add('over')}));
+['dragleave','drop'].forEach(t=>vp.addEventListener(t,e=>{e.preventDefault();vp.classList.remove('over')}));
+vp.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)openFile(f)});
+async function openFile(f){
+  if(!window.pdfjsLib){setHint('Не загрузилась библиотека PDF');return}
+  setHint('Открываю «'+f.name.replace(/[<>&]/g,'')+'»…');
+  try{const data=new Uint8Array(await f.arrayBuffer());doc=await pdfjsLib.getDocument({data}).promise}
+  catch(err){setHint('<b>Не удалось открыть файл.</b> Это точно PDF?');return}
+  pages=doc.numPages;key=f.name+':'+f.size;$('#fname').textContent=f.name;
+  st=load()||{cal:null,meas:[]};mode=null;pending=[];await goPage(1);modeHint();
+  if(!st.cal)setHint('Файл открыт. Начните с <b>«Задать масштаб»</b>')}
+async function goPage(n){pageNum=Math.min(pages,Math.max(1,n));
+  if(doc){const p=await doc.getPage(pageNum),v=p.getViewport({scale:1});pageW=v.width;pageH=v.height}
+  $('#pg').hidden=pages<2;$('#pgl').textContent=pageNum+' / '+pages;
+  pending=[];rsNow=0;fit();render(true);ui()}
+$('#prev').onclick=()=>goPage(pageNum-1);$('#next').onclick=()=>goPage(pageNum+1);
+new ResizeObserver(()=>{if(vp.clientWidth)drawOv()}).observe(vp);
+
+/* ---------- мосты для Android ---------- */
+window.openShared=async name=>{try{const r=await fetch('/shared/'+Date.now());if(!r.ok)throw 0;const b=await r.blob();openFile(new File([b],name||'document.pdf',{type:'application/pdf'}))}catch(e){setHint('<b>Не удалось открыть файл</b>')}};
+window.onBack=()=>{if(!$('#dlg').hidden){closeDlg();return true}if(mode){mode=null;pending=[];modeHint();drawOv();return true}return false};
+
+/* ---------- демо при старте ---------- */
+{const f=72/25.4/100,ox=150,oy=150;
+ const saved=load();
+ st=saved||{cal:{a:{x:ox,y:oy-34},b:{x:ox+3500*f,y:oy-34},real:3500,mmpp:3500/(3500*f),page:1},
+   meas:[{a:{x:ox+9800*f,y:oy+4000*f},b:{x:ox+9800*f,y:oy+7000*f},page:1}]};}
+goPage(1);
+}
+</script>
+</body>
+</html>
