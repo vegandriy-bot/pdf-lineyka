@@ -39,8 +39,8 @@ header h1 svg{flex:none;width:22px;height:22px}
   <h1><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="8" width="24" height="10" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 8v4M10 8v6M14 8v4M18 8v6M22 8v4" stroke="#fff" stroke-width="1.6"/></svg>PDF-Линейка</h1>
   <span class="fname" id="fname">Демо-чертёж</span>
   <div class="pg" id="pg" hidden><button class="hb" id="prev" aria-label="Предыдущая страница">‹</button><span id="pgl">1 / 1</span><button class="hb" id="next" aria-label="Следующая страница">›</button></div>
-  <button class="hb" id="openb" aria-label="Открыть PDF"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H8l2 2h6.5A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="none" stroke="#fff" stroke-width="1.8"/></svg>PDF</button>
-  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  <button class="hb" id="openb" aria-label="Открыть PDF, DWG или DXF"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H8l2 2h6.5A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="none" stroke="#fff" stroke-width="1.8"/></svg>Открыть</button>
+  <input type="file" id="file" accept=".pdf,.dwg,.dxf,application/pdf,image/vnd.dwg,application/acad,application/dxf" hidden>
 </header>
 
 <style>
@@ -151,13 +151,14 @@ li .p{font-size:12px;color:var(--mut)}
 </div>
 
 <script src="pdf.min.js"></script>
+<script src="dwg.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
 const vp=$('#vp'),stage=$('#stage'),cv=$('#cv'),ov=$('#ov'),hint=$('#hint');
 const U={mm:1,cm:10,m:1000},UN={mm:'мм',cm:'см',m:'м'};
 const PT_MM=25.4/72; // 1 pt PDF = 0.3528 мм на бумаге
-let doc=null,pageNum=1,pages=1,pageW=842,pageH=595,key='demo';
+let doc=null,dwg=null,pageNum=1,pages=1,pageW=842,pageH=595,key='demo';
 let view={x:0,y:0,k:1},mode=null,pending=[],hover=null;
 let st={cal:null,meas:[]}; // cal:{a,b,real,mmpp,page,preset}
 let unit='mm',rsNow=0,rTimer=0,renderId=0;
@@ -194,7 +195,17 @@ function drawDemo(ctx,rs){
   ctx.font='600 12px Inter,sans-serif';ctx.fillStyle='#111';ctx.fillText('План этажа',pageW-220,pageH-58);
   ctx.font='11px Inter,sans-serif';ctx.fillText('М 1:100 · размеры в мм',pageW-220,pageH-38);
 }
+function renderDwg(){
+  const dpr=window.devicePixelRatio||1,k=view.k,w=vp.clientWidth/k,h=vp.clientHeight/k,x=-view.x/k,y=-view.y/k;
+  const X0=Math.max(0,x-w/2),Y0=Math.max(0,y-h/2),X1=Math.min(pageW,x+w*1.5),Y1=Math.min(pageH,y+h*1.5);
+  if(X1<=X0||Y1<=Y0)return;
+  let sc=k*dpr;const px=(X1-X0)*(Y1-Y0)*sc*sc;if(px>12e6)sc*=Math.sqrt(12e6/px);
+  cv.width=Math.max(1,Math.ceil((X1-X0)*sc));cv.height=Math.max(1,Math.ceil((Y1-Y0)*sc));
+  cv.style.cssText=`position:absolute;left:${X0}px;top:${Y0}px;width:${X1-X0}px;height:${Y1-Y0}px`;
+  DWG.draw(cv.getContext('2d'),dwg,sc,X0,Y0,X1,Y1,Math.max(1,dpr*.85));
+}
 async function render(force){
+  if(dwg){renderDwg();return}
   const dpr=window.devicePixelRatio||1;
   const want=Math.min(Math.max(view.k,.4)*dpr,Math.sqrt(14e6/(pageW*pageH)));
   if(!force&&rsNow&&Math.abs(want-rsNow)/want<.2)return;
@@ -207,7 +218,7 @@ async function render(force){
     catch(e){if(id===renderId)setHint('Не удалось отрисовать страницу');return}
   }else drawDemo(ctx,want);
   if(id!==renderId)return;
-  rsNow=want;cv.width=tmp.width;cv.height=tmp.height;cv.getContext('2d').drawImage(tmp,0,0);
+  rsNow=want;cv.style.cssText='';cv.width=tmp.width;cv.height=tmp.height;cv.getContext('2d').drawImage(tmp,0,0);
 }
 const schedule=()=>{clearTimeout(rTimer);rTimer=setTimeout(()=>render(),180)};
 
@@ -241,7 +252,7 @@ function drawOv(){
   ov.innerHTML=h}
 
 /* ---------- панель ---------- */
-let hintT=0;function setHint(t){hint.innerHTML=t;hint.classList.remove('fade');clearTimeout(hintT);if(t)hintT=setTimeout(()=>hint.classList.add('fade'),2600)}
+let hintT=0;function setHint(t,keep){hint.innerHTML=t;hint.classList.remove('fade');clearTimeout(hintT);if(t&&!keep)hintT=setTimeout(()=>hint.classList.add('fade'),2600)}
 function modeHint(){
   if(mode==='cal')setHint(pending.length?'Масштаб: <b>вторая точка</b> отрезка':'Масштаб: коснитесь <b>первой точки</b> отрезка известной длины');
   else if(mode==='meas')setHint(!st.cal?'<b>Сначала задайте масштаб</b> — иначе длину не перевести в мм':pending.length?'Коснитесь <b>второй точки</b>':'Коснитесь <b>первой точки</b> измерения');
@@ -253,7 +264,8 @@ function setMode(m){mode=mode===m?null:m;pending=[];hover=null;modeHint();drawOv
 function ui(){
   document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===unit));
   const c=st.cal;
-  $('#scl').innerHTML=!c?'<span class="warn">не задан</span>':c.preset?`1:${c.preset} <span class="lab">(по формату PDF)</span>`:`по отрезку ${fmt(c.real)}${c.page!==pageNum?' <span class="lab">(стр. '+c.page+')</span>':''}`;
+  $('#preset').disabled=!!dwg;
+  $('#scl').innerHTML=!c?'<span class="warn">не задан</span>':c.dwg?`из DWG <span class="lab">(единицы: ${dwg&&dwg.units?dwg.units:'мм'})</span>`:c.preset?`1:${c.preset} <span class="lab">(по формату PDF)</span>`:`по отрезку ${fmt(c.real)}${c.page!==pageNum?' <span class="lab">(стр. '+c.page+')</span>':''}`;
   $('#preset').value=c&&c.preset?String(c.preset):'';
   const last=st.meas[st.meas.length-1];
   $('#big').innerHTML=last&&c?fmt(realOf(last.a,last.b)).replace(/ (\S+)$/,'<small>$1</small>'):'—';
@@ -278,7 +290,7 @@ vp.addEventListener('pointermove',e=>{
   ptrs.set(e.pointerId,local(e));if(!g)return;const l=local(e);
   if(g.t==='tap'&&dist(l,g.s)>7)g.t='pan';
   if(g.t==='pan'){view.x=g.vx+l.x-g.s.x;view.y=g.vy+l.y-g.s.y;apply()}
-  else if(g.t==='drag'){g.moved=true;const p=toPt(e);g.h.obj[g.h.s]=p;
+  else if(g.t==='drag'){g.moved=true;const p=snapPt(toPt(e));g.h.obj[g.h.s]=p;
     if(g.h.arr==='cal'){const c=st.cal;c.mmpp=c.real/dist(c.a,c.b)}ui()}
   else if(g.t==='pinch'&&ptrs.size===2){const [p,q]=[...ptrs.values()];const d=dist(p,q),m={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
     const k=Math.min(40,Math.max(.05,g.k0*d/g.d0)),px=(g.m0.x-g.vx)/g.k0,py=(g.m0.y-g.vy)/g.k0;view={k,x:m.x-px*k,y:m.y-py*k};apply()}
@@ -292,7 +304,9 @@ function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
 vp.addEventListener('pointerup',up);vp.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(!ptrs.size)g=null});
 vp.addEventListener('wheel',e=>{e.preventDefault();const l=local(e);zoomAt(l.x,l.y,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)))},{passive:false});
 
+function snapPt(p){if(!dwg)return p;const q=DWG.snapTo(dwg,p,16/view.k);return q||p}
 function addPoint(p){
+  if(mode)p=snapPt(p);
   if(!mode){if(!st.meas.length)setHint('Нажмите <b>«Измерить длину»</b> или <b>«Задать масштаб»</b>');return}
   pending.push(p);
   if(pending.length===2){const [a,b]=pending;
@@ -341,22 +355,39 @@ $('#file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.valu
 ['dragleave','drop'].forEach(t=>vp.addEventListener(t,e=>{e.preventDefault();vp.classList.remove('over')}));
 vp.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)openFile(f)});
 async function openFile(f){
+  const nm=f.name.replace(/[<>&]/g,'');
+  setHint('Открываю «'+nm+'»…',true);
+  let data;try{data=new Uint8Array(await f.arrayBuffer())}catch(e){setHint('<b>Не удалось прочитать файл</b>');return}
+  const head=String.fromCharCode(...data.slice(0,6));
+  const isDwg=/^AC10\d\d/.test(head),isDxf=!isDwg&&(/\.dxf$/i.test(f.name)||/^\s*0\s*\r?\n\s*SECTION/.test(new TextDecoder().decode(data.slice(0,64))));
+  if(isDwg||isDxf){window.__dwgName=f.name;
+    setHint('Открываю чертёж «'+nm+'»… первый раз это может занять несколько секунд',true);
+    let d;try{d=await DWG.parse(data,isDxf)}
+    catch(err){setHint(String(err&&err.message||'').includes('memory')?'<b>Чертёж слишком большой</b> для телефона':'<b>Не удалось открыть чертёж.</b> Попробуйте сохранить его в AutoCAD в формате DWG 2018 или DXF');return}
+    dwg=d;doc=null;pages=1;key=f.name+':'+f.size;$('#fname').textContent=f.name;
+    st=load()||{cal:{dwg:true,mmpp:d.mmpp,real:0,page:1},meas:[]};
+    if(st.cal&&st.cal.dwg)st.cal.mmpp=d.mmpp;
+    mode=null;pending=[];await goPage(1);modeHint();
+    setHint(st.cal&&st.cal.dwg?'Чертёж открыт, масштаб взят из файла. Нажмите <b>«Измерить»</b>':'Чертёж открыт');
+    return}
+  if(!/^%PDF/.test(head)&&!/\.pdf$/i.test(f.name)){setHint('<b>Этот формат не поддерживается.</b> Откройте PDF, DWG или DXF');return}
   if(!window.pdfjsLib){setHint('Не загрузилась библиотека PDF');return}
-  setHint('Открываю «'+f.name.replace(/[<>&]/g,'')+'»…');
-  try{const data=new Uint8Array(await f.arrayBuffer());doc=await pdfjsLib.getDocument({data}).promise}
+  let pd;try{pd=await pdfjsLib.getDocument({data}).promise}
   catch(err){setHint('<b>Не удалось открыть файл.</b> Это точно PDF?');return}
-  pages=doc.numPages;key=f.name+':'+f.size;$('#fname').textContent=f.name;
+  doc=pd;dwg=null;pages=doc.numPages;key=f.name+':'+f.size;$('#fname').textContent=f.name;
   st=load()||{cal:null,meas:[]};mode=null;pending=[];await goPage(1);modeHint();
   if(!st.cal)setHint('Файл открыт. Начните с <b>«Задать масштаб»</b>')}
 async function goPage(n){pageNum=Math.min(pages,Math.max(1,n));
   if(doc){const p=await doc.getPage(pageNum),v=p.getViewport({scale:1});pageW=v.width;pageH=v.height}
+  else if(dwg){pageW=dwg.W;pageH=dwg.H}
   $('#pg').hidden=pages<2;$('#pgl').textContent=pageNum+' / '+pages;
   pending=[];rsNow=0;fit();render(true);ui()}
 $('#prev').onclick=()=>goPage(pageNum-1);$('#next').onclick=()=>goPage(pageNum+1);
-new ResizeObserver(()=>{if(vp.clientWidth)drawOv()}).observe(vp);
+new ResizeObserver(()=>{if(vp.clientWidth){drawOv();if(dwg)schedule()}}).observe(vp);
 
 /* ---------- мосты для Android ---------- */
-window.openShared=async name=>{try{const r=await fetch('/shared/'+Date.now());if(!r.ok)throw 0;const b=await r.blob();openFile(new File([b],name||'document.pdf',{type:'application/pdf'}))}catch(e){setHint('<b>Не удалось открыть файл</b>')}};
+window.__state=()=>({dwg,view,st});
+window.openShared=async name=>{try{const r=await fetch('/shared/'+Date.now());if(!r.ok)throw 0;const b=await r.blob();openFile(new File([b],name||'document.pdf'))}catch(e){setHint('<b>Не удалось открыть файл</b>')}};
 window.onBack=()=>{if(!$('#dlg').hidden){closeDlg();return true}if(mode){mode=null;pending=[];modeHint();drawOv();return true}if($('#panel').classList.contains('open')){$('#more').click();return true}return false};
 
 /* ---------- демо при старте ---------- */

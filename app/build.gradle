@@ -10,8 +10,8 @@ android {
         applicationId 'ru.pdflineyka'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
 
     buildTypes {
@@ -25,10 +25,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // pdf.js уже сжат — не тратим время на повторное сжатие
-    androidResources {
-        noCompress 'js'
-    }
 }
 
 dependencies {

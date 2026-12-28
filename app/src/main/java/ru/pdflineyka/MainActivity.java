@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
                     if (u == null) return null;
                     try {
                         InputStream in = getContentResolver().openInputStream(u);
-                        return new WebResourceResponse("application/pdf", null, in);
+                        return new WebResourceResponse("application/octet-stream", null, in);
                     } catch (Exception e) {
                         return null;
                     }
@@ -91,7 +91,13 @@ public class MainActivity extends Activity {
                 fileCallback = callback;
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("application/pdf");
+                // DWG на телефонах часто не имеет своего типа, поэтому показываем все файлы,
+                // а нужные типы подсказываем системе
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
+                        "application/pdf", "image/vnd.dwg", "image/x-dwg", "application/acad", "application/x-acad",
+                        "application/dwg", "application/x-dwg", "application/autocad_dwg", "image/vnd.dxf",
+                        "application/dxf", "application/x-dxf", "application/octet-stream"});
                 try {
                     startActivityForResult(i, PICK_PDF);
                 } catch (Exception e) {
@@ -149,7 +155,7 @@ public class MainActivity extends Activity {
     }
 
     private String displayName(Uri u) {
-        String name = "document.pdf";
+        String name = "document";
         try (Cursor c = getContentResolver().query(u, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
                 int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
