@@ -114,7 +114,7 @@ window.DWG = (() => {
 
   /* ---------- разбор чертежа ---------- */
   const UNIT_MM = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000, 8: 2.54e-5, 9: 0.0254, 10: 914.4, 14: 100, 15: 10000 };
-  const UNIT_NAME = { 1: 'дюйм', 2: 'фут', 4: 'мм', 5: 'см', 6: 'м', 14: 'дм' };
+  const UNIT_NAME = { 1: 1, 2: 1, 4: 1, 5: 1, 6: 1, 14: 1 }; // единицы, для которых есть подпись в интерфейсе
 
   function build(db) {
     const layers = {}; ((db.tables.LAYER || {}).entries || []).forEach(l => layers[l.name] = l);
@@ -314,7 +314,7 @@ window.DWG = (() => {
     const mmPerUnit = UNIT_MM[ins] || 1;
     return {
       W, H, lines: L, fills: F, texts: TX, grid, cell, count,
-      units: UNIT_NAME[ins] || null,      // null — единицы в файле не указаны, считаем миллиметры
+      unitsCode: UNIT_NAME[ins] ? ins : null, // null — единицы в файле не указаны, считаем миллиметры
       mmpp: mmPerUnit / S
     };
   }
@@ -370,5 +370,5 @@ window.DWG = (() => {
     return best;
   }
 
-  return { parse, draw, snapTo, _build: build, preload: () => lib().catch(() => {}) };
+  return { parse, draw, snapTo, preload: () => lib().catch(() => {}) };
 })();

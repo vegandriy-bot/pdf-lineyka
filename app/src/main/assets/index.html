@@ -2,20 +2,34 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>PDF-Линейка</title>
-<meta name="claude:search" content="Простое приложение для измерения расстояний на PDF-чертежах. Пользователь открывает PDF, задаёт масштаб по отрезку известной длины и измеряет расстояние между двумя точками в миллиметрах, сантиметрах или метрах. Похоже на инструмент линейки в программах для просмотра чертежей: синяя полоса сверху, чертёж с зумом и панорамированием, панель с результатом.">
+<meta name="claude:search" content="Приложение для измерения расстояний на чертежах PDF, DWG и DXF. Пользователь открывает чертёж, задаёт масштаб по отрезку известной длины и измеряет расстояние между двумя точками в миллиметрах, сантиметрах или метрах. Интерфейс на русском, английском и португальском: синяя полоса сверху, чертёж с зумом и панорамированием, сворачиваемая панель с результатом.">
+<meta name="theme-color" content="#1240e0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PDF Ruler">
+<script>
+// Веб-версия (iPhone, браузер): иконки и манифест для установки на главный экран. В Android-приложении не нужны.
+if(location.hostname!=='appassets.androidplatform.net'&&location.protocol!=='file:'){
+  for(const [r,h] of [['manifest','manifest.webmanifest'],['apple-touch-icon','icons/apple-touch-icon.png'],['icon','icons/icon-192.png']]){
+    const l=document.createElement('link');l.rel=r;l.href=h;document.head.appendChild(l)}}
+</script>
 <style>
 /* VOICE: точный инструмент, спокойный, без лишнего
    IDEA: лист чертежа на столе, линейка инженера
    PICTURE: сам чертёж — он и есть рабочая поверхность
-   COLOUR+TYPE: кобальтовая полоса, белый, оранжевый для масштаба; Space Grotesk + Inter
-   LAYOUT: шапка, чертёж на всю площадь, панель снизу (справа на широком экране) */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b1020,#e8ecf8);--mut:light-dark(#5a6378,#9aa3ba);--line:light-dark(#dde2ee,#232a40);--desk:light-dark(#e6eaf3,#141a2c);--blue:#1240e0;--blue2:light-dark(#1240e0,#7d9bff);--org:#ff6a1a;--zone:light-dark(#eef2ff,#141c38);--num:#12a150}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+   COLOUR+TYPE: кобальтовая полоса, белый, оранжевый для масштаба; системный шрифт
+   LAYOUT: шапка, чертёж на всю площадь, сворачиваемая панель снизу (справа на широком экране) */
+:root{color-scheme:light dark;--bg:#fff;--ink:#0b1020;--mut:#5a6378;--line:#dde2ee;--desk:#e6eaf3;--blue:#1240e0;--blue2:#1240e0;--org:#ff6a1a;--zone:#eef2ff;--num:#12a150;--glass:rgba(255,255,255,.9)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0a0d18;--ink:#e8ecf8;--mut:#9aa3ba;--line:#232a40;--desk:#141a2c;--blue2:#7d9bff;--zone:#141c38;--glass:rgba(10,13,24,.88)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a0d18;--ink:#e8ecf8;--mut:#9aa3ba;--line:#232a40;--desk:#141a2c;--blue2:#7d9bff;--zone:#141c38;--glass:rgba(10,13,24,.88)}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,-apple-system,system-ui,'Segoe UI',Roboto,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;height:100dvh}
 button,select,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--org);outline-offset:2px}
@@ -25,7 +39,7 @@ button{cursor:pointer}
 </head>
 <body>
 <style>
-header{background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:4px 6px 4px 10px;min-height:44px}
+header{background:var(--blue);color:#fff;display:flex;align-items:center;gap:8px;padding:calc(4px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 4px calc(10px + env(safe-area-inset-left));min-height:44px}
 header h1{margin:0;display:flex;align-items:center;font-size:0}
 header h1 svg{flex:none;width:22px;height:22px}
 .fname{font-size:14px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 80px}
@@ -36,50 +50,50 @@ header h1 svg{flex:none;width:22px;height:22px}
 .pg[hidden]{display:none}
 </style>
 <header>
-  <h1><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="8" width="24" height="10" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 8v4M10 8v6M14 8v4M18 8v6M22 8v4" stroke="#fff" stroke-width="1.6"/></svg>PDF-Линейка</h1>
-  <span class="fname" id="fname">Демо-чертёж</span>
-  <div class="pg" id="pg" hidden><button class="hb" id="prev" aria-label="Предыдущая страница">‹</button><span id="pgl">1 / 1</span><button class="hb" id="next" aria-label="Следующая страница">›</button></div>
-  <button class="hb" id="openb" aria-label="Открыть PDF, DWG или DXF"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H8l2 2h6.5A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="none" stroke="#fff" stroke-width="1.8"/></svg>Открыть</button>
+  <h1><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="8" width="24" height="10" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M6 8v4M10 8v6M14 8v4M18 8v6M22 8v4" stroke="#fff" stroke-width="1.6"/></svg><span data-t="app">PDF-Линейка</span></h1>
+  <span class="fname" id="fname" data-t="demo">Демо-чертёж</span>
+  <div class="pg" id="pg" hidden><button class="hb" id="prev" data-ta="prev">‹</button><span id="pgl">1 / 1</span><button class="hb" id="next" data-ta="next">›</button></div>
+  <button class="hb" id="openb" data-ta="openL"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4H8l2 2h6.5A1.5 1.5 0 0 1 18 7.5v7a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 14.5z" fill="none" stroke="#fff" stroke-width="1.8"/></svg><span data-t="open">Открыть</span></button>
   <input type="file" id="file" accept=".pdf,.dwg,.dxf,application/pdf,image/vnd.dwg,application/acad,application/dxf" hidden>
 </header>
 
 <style>
-#vp{position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#vp{position:relative;overflow:hidden;background:var(--desk);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 #vp.picking{cursor:crosshair}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;box-shadow:0 2px 0 rgba(0,0,0,.06),0 10px 30px rgba(10,20,60,.18);background:#fff}
 #cv{display:block;width:100%;height:100%}
-#ov{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.hint{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:color-mix(in srgb,var(--bg) 88%,transparent);border-radius:999px;padding:4px 12px;font-size:13px;max-width:calc(100% - 16px);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);pointer-events:none;transition:opacity .4s}
+#ov{position:absolute;inset:0;left:0;top:0;width:100%;height:100%;overflow:visible}
+.hint{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:var(--glass);border-radius:999px;padding:4px 12px;font-size:13px;max-width:calc(100% - 16px);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.12);pointer-events:none;transition:opacity .4s}
 .hint.fade{opacity:0}
 .hint:empty{display:none}
 .hint b{color:var(--org)}
 .zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
-.zoom button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:color-mix(in srgb,var(--bg) 85%,transparent);font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.zoom button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--glass);font-size:20px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
 @media(pointer:coarse){#zin,#zout{display:none}.zoom{right:8px;bottom:8px}.zoom button{width:36px;height:36px;opacity:.75}}
-.drop{position:absolute;inset:0;border:3px dashed var(--blue2);background:color-mix(in srgb,var(--blue) 12%,transparent);display:none;place-items:center;font-weight:600;font-size:18px}
+.drop{position:absolute;inset:0;border:3px dashed var(--blue2);background:rgba(18,64,224,.12);display:none;place-items:center;font-weight:600;font-size:18px}
 #vp.over .drop{display:grid}
 </style>
-<main id="vp" aria-label="Чертёж: перетаскивание — сдвиг, щипок или колесо — масштаб">
+<main id="vp" data-ta="vp">
   <div id="stage"><canvas id="cv"></canvas><svg id="ov"></svg></div>
   <div class="hint" id="hint"></div>
-  <div class="zoom"><button id="zin" aria-label="Приблизить">+</button><button id="zout" aria-label="Отдалить">−</button><button id="zfit" aria-label="Вписать" style="font-size:14px">⤢</button></div>
-  <div class="drop">Отпустите PDF здесь</div>
+  <div class="zoom"><button id="zin" data-ta="zin">+</button><button id="zout" data-ta="zout">−</button><button id="zfit" data-ta="zfit" style="font-size:14px">⤢</button></div>
+  <div class="drop" data-t="drop">Отпустите файл здесь</div>
 </main>
 
 <style>
-aside{border-top:1px solid var(--line);background:var(--bg);padding:6px 8px calc(6px + env(safe-area-inset-bottom));display:grid;gap:8px;align-content:start}
-aside.open{max-height:55dvh;overflow:auto}
+aside{border-top:1px solid var(--line);background:var(--bg);padding:6px calc(8px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));display:grid;gap:8px;align-content:start}
+aside.open{max-height:55vh;max-height:55dvh;overflow:auto;-webkit-overflow-scrolling:touch}
 @media(min-width:900px){aside{border-top:0;border-left:1px solid var(--line);padding:16px;max-height:none}}
 .bar{display:flex;align-items:center;gap:6px}
 .res{flex:1;display:flex;align-items:baseline;gap:8px;padding-left:4px;overflow:hidden}
-.big{font:600 26px/1.1 'Space Grotesk',sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.big{font-weight:600;font-size:26px;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
 .big small{font-size:.6em;color:var(--mut);margin-left:3px}
 .lab{font-size:12px;color:var(--mut)}
-.tool{width:58px;height:48px;border-radius:10px;border:2px solid transparent;background:var(--zone);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;font-size:11px;font-weight:600;line-height:1}
-.tool span{color:var(--ink)}
+.tool{width:62px;height:48px;border-radius:10px;border:2px solid transparent;background:var(--zone);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;font-size:11px;font-weight:600;line-height:1}
+.tool span{color:var(--ink);white-space:nowrap}
 #tcal{color:var(--org)}#tmeas{color:var(--blue2)}
-#tcal[aria-pressed=true]{border-color:var(--org);background:color-mix(in srgb,var(--org) 14%,var(--bg))}
-#tmeas[aria-pressed=true]{border-color:var(--blue2);background:color-mix(in srgb,var(--blue) 14%,var(--bg))}
+#tcal[aria-pressed=true]{border-color:var(--org);background:rgba(255,106,26,.14)}
+#tmeas[aria-pressed=true]{border-color:var(--blue2);background:rgba(18,64,224,.14)}
 #more{width:40px;color:var(--mut)}
 #more svg{transition:transform .2s}
 aside.open #more svg{transform:rotate(180deg)}
@@ -87,13 +101,13 @@ aside.open #more svg{transform:rotate(180deg)}
 aside.open .morebox{display:grid}
 @media(min-width:900px){.morebox{display:grid}#more{display:none}}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.seg button{border:0;background:transparent;min-width:52px;min-height:38px;font-weight:600}
+.seg button{border:0;background:transparent;min-width:48px;min-height:38px;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--blue);color:#fff}
 .scale{background:var(--zone);border-radius:10px;padding:8px 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
 .scale b{font-weight:600}
-.scale select{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:15px}
+.scale select{min-height:38px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px}
 .warn{color:var(--org)}
-.ttl{font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ttl{font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 ol{list-style:none;margin:0;padding:0}
 li{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:2px 0}
 li .n{width:22px;height:22px;border-radius:50%;background:var(--num);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
@@ -108,45 +122,46 @@ li .p{font-size:12px;color:var(--mut)}
 <aside id="panel">
   <div class="bar">
     <div class="res"><span class="big" id="big">—</span><span class="lab" id="rlab"></span></div>
-    <button class="tool" id="tcal" aria-pressed="false" aria-label="Задать масштаб"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14 L18 6" stroke="currentColor" stroke-width="2"/><circle cx="2.5" cy="14" r="2" fill="currentColor"/><circle cx="17.5" cy="6" r="2" fill="currentColor"/></svg><span>Масштаб</span></button>
-    <button class="tool" id="tmeas" aria-pressed="false" aria-label="Измерить длину"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16M2 6v8M18 6v8" stroke="currentColor" stroke-width="2"/></svg><span>Измерить</span></button>
-    <button class="tool" id="more" aria-expanded="false" aria-label="Настройки и список измерений"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button class="tool" id="tcal" aria-pressed="false" data-ta="scaleL"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14 L18 6" stroke="currentColor" stroke-width="2"/><path d="M2.5 11v6M-.5 14h6M17.5 3v6M14.5 6h6" stroke="currentColor" stroke-width="1.6"/></svg><span data-t="scaleBtn">Масштаб</span></button>
+    <button class="tool" id="tmeas" aria-pressed="false" data-ta="measL"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16M2 6v8M18 6v8" stroke="currentColor" stroke-width="2"/></svg><span data-t="measBtn">Измерить</span></button>
+    <button class="tool" id="more" aria-expanded="false" data-ta="more"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </div>
   <div class="morebox">
     <div class="scale">
-      <div><div class="lab">Масштаб</div><b id="scl">не задан</b></div>
-      <select id="preset" aria-label="Стандартный масштаб чертежа">
-        <option value="">Стандартный…</option><option>1</option><option>5</option><option>10</option><option>20</option><option>25</option><option>50</option><option>100</option><option>200</option><option>500</option><option>1000</option>
+      <div><div class="lab" data-t="scale">Масштаб</div><b id="scl"></b></div>
+      <select id="preset" data-ta="presetL">
+        <option value="" data-t="preset">Стандартный…</option><option>1</option><option>5</option><option>10</option><option>20</option><option>25</option><option>50</option><option>100</option><option>200</option><option>500</option><option>1000</option>
       </select>
     </div>
-    <div class="ttl"><span>Измерения <span class="lab" id="cnt"></span></span><div class="seg" role="group" aria-label="Единицы"><button data-u="mm">мм</button><button data-u="cm">см</button><button data-u="m">м</button></div></div>
+    <div class="ttl"><span><span data-t="meas">Измерения</span> <span class="lab" id="cnt"></span></span><div class="seg" role="group" id="useg" data-ta="units"><button data-u="mm"></button><button data-u="cm"></button><button data-u="m"></button></div></div>
     <ol id="list"></ol>
-    <div class="row"><button class="lnk" id="undo">Отменить последнее</button><button class="lnk" id="clear">Очистить всё</button></div>
+    <div class="row"><button class="lnk" id="undo" data-t="undo">Отменить последнее</button><button class="lnk" id="clear" data-t="clear">Очистить всё</button></div>
+    <div class="ttl"><span data-t="lang">Язык</span><div class="seg" role="group" id="lseg" data-ta="lang"><button data-l="ru">RU</button><button data-l="en">EN</button><button data-l="pt">PT</button></div></div>
   </div>
 </aside>
 
 <style>
-.modal{position:fixed;inset:0;background:rgba(5,10,30,.45);display:grid;place-items:center;padding:16px;z-index:10}
+.modal{position:fixed;inset:0;left:0;top:0;right:0;bottom:0;background:rgba(5,10,30,.45);display:grid;place-items:center;padding:16px;z-index:10}
 .modal[hidden]{display:none}
-.card{background:var(--bg);border-radius:14px;padding:20px;width:min(380px,100%);display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
-.card h2{font:600 22px/1.1 'Space Grotesk',sans-serif;margin:0}
+.card{background:var(--bg);border-radius:14px;padding:20px;width:100%;max-width:380px;display:grid;gap:14px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.card h2{font-weight:600;font-size:22px;line-height:1.1;margin:0}
 .card p{margin:0;color:var(--mut);font-size:14px}
 .in{display:flex;gap:8px}
 .in input{flex:1;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 12px;font-size:20px;font-weight:600}
 .in input:focus{border-color:var(--org);outline:none}
 .in select{min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px}
-.acts{display:flex;gap:8px;justify-content:flex-end}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
 .btn.pri{background:var(--org);border-color:var(--org);color:#fff}
 .err{color:#d0281b;font-size:14px;min-height:1em}
 </style>
 <div class="modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgt">
   <form class="card" id="dlgf">
-    <h2 id="dlgt">Реальная длина отрезка</h2>
-    <p>Введите, сколько этот отрезок составляет в натуре — например, длину стены по размеру на чертеже.</p>
-    <div class="in"><input id="rlen" type="number" inputmode="decimal" step="any" min="0" placeholder="3500" required><select id="runit"><option value="mm">мм</option><option value="cm">см</option><option value="m">м</option></select></div>
+    <h2 id="dlgt" data-t="dlgT">Реальная длина отрезка</h2>
+    <p data-t="dlgP"></p>
+    <div class="in"><input id="rlen" type="number" inputmode="decimal" step="any" min="0" placeholder="3500" required><select id="runit"><option value="mm"></option><option value="cm"></option><option value="m"></option></select></div>
     <div class="err" id="derr"></div>
-    <div class="acts"><button type="button" class="btn" id="dcancel">Отмена</button><button class="btn pri">Сохранить масштаб</button></div>
+    <div class="acts"><button type="button" class="btn" id="dcancel" data-t="cancel">Отмена</button><button class="btn pri" data-t="saveScale">Сохранить масштаб</button></div>
   </form>
 </div>
 
@@ -154,24 +169,93 @@ li .p{font-size:12px;color:var(--mut)}
 <script src="dwg.js"></script>
 <script>
 {
+/* ---------- языки ---------- */
+const I18N={
+ru:{loc:'ru-RU',app:'PDF-Линейка',demo:'Демо-чертёж',open:'Открыть',openL:'Открыть PDF, DWG или DXF',prev:'Предыдущая страница',next:'Следующая страница',
+ vp:'Чертёж: перетаскивание — сдвиг, щипок или колесо — масштаб',zin:'Приблизить',zout:'Отдалить',zfit:'Вписать',drop:'Отпустите файл здесь',
+ scaleBtn:'Масштаб',scaleL:'Задать масштаб',measBtn:'Измерить',measL:'Измерить длину',more:'Настройки и список измерений',scale:'Масштаб',notSet:'не задан',
+ preset:'Стандартный…',presetL:'Стандартный масштаб чертежа',meas:'Измерения',units:'Единицы',undo:'Отменить последнее',clear:'Очистить всё',lang:'Язык',
+ dlgT:'Реальная длина отрезка',dlgP:'Введите, сколько этот отрезок составляет в натуре — например, длину стены по размеру на чертеже.',cancel:'Отмена',saveScale:'Сохранить масштаб',errNum:'Введите положительное число',
+ mm:'мм',cm:'см',m:'м',calLabel:'масштаб: {0}',noScale:'нет масштаба',
+ hCal1:'Масштаб: коснитесь <b>первой точки</b> отрезка известной длины',hCal2:'Масштаб: <b>вторая точка</b> отрезка',hNeedCal:'<b>Сначала задайте масштаб</b> — иначе длину не перевести в мм',
+ hM1:'Коснитесь <b>первой точки</b> измерения',hM2:'Коснитесь <b>второй точки</b>',hIdle:'Нажмите <b>«Измерить»</b> или <b>«Масштаб»</b>',hSaved:'Масштаб сохранён — теперь <b>«Измерить»</b>',
+ sclDwg:'из DWG <span class="lab">(единицы: {0})</span>',sclPreset:'1:{0} <span class="lab">(по формату PDF)</span>',sclSeg:'по отрезку {0}',page:'стр. {0}',del:'Удалить измерение {0}',empty:'Пока ничего не измерено.',
+ opening:'Открываю «{0}»…',readErr:'<b>Не удалось прочитать файл</b>',openingDwg:'Открываю чертёж «{0}»… первый раз это может занять несколько секунд',
+ tooBig:'<b>Чертёж слишком большой</b> для этого устройства',dwgErr:'<b>Не удалось открыть чертёж.</b> Попробуйте сохранить его в AutoCAD в формате DWG 2018 или DXF',
+ dwgOk:'Чертёж открыт, масштаб взят из файла. Нажмите <b>«Измерить»</b>',dwgOk2:'Чертёж открыт',badFmt:'<b>Этот формат не поддерживается.</b> Откройте PDF, DWG или DXF',
+ noPdfLib:'Не загрузилась библиотека PDF',pdfErr:'<b>Не удалось открыть файл.</b> Это точно PDF?',pdfOk:'Файл открыт. Начните с <b>«Масштаб»</b>',renderErr:'Не удалось отрисовать страницу',
+ iosInstall:'Чтобы установить: <b>Поделиться</b> → <b>На экран «Домой»</b>',
+ dBed:'Спальня',dLiving:'Гостиная',dKitchen:'Кухня',dPlan:'План этажа',dNote:'М 1:100 · размеры в мм',
+ u1:'дюймы',u2:'футы',u4:'мм',u5:'см',u6:'м',u14:'дм'},
+en:{loc:'en-US',app:'PDF Ruler',demo:'Sample drawing',open:'Open',openL:'Open PDF, DWG or DXF',prev:'Previous page',next:'Next page',
+ vp:'Drawing: drag to pan, pinch or scroll to zoom',zin:'Zoom in',zout:'Zoom out',zfit:'Fit to screen',drop:'Drop the file here',
+ scaleBtn:'Scale',scaleL:'Set scale',measBtn:'Measure',measL:'Measure length',more:'Settings and list of measurements',scale:'Scale',notSet:'not set',
+ preset:'Standard…',presetL:'Standard drawing scale',meas:'Measurements',units:'Units',undo:'Undo last',clear:'Clear all',lang:'Language',
+ dlgT:'Real length of the segment',dlgP:'Enter the real-world length of this segment — for example, a wall length from a dimension on the drawing.',cancel:'Cancel',saveScale:'Save scale',errNum:'Enter a positive number',
+ mm:'mm',cm:'cm',m:'m',calLabel:'scale: {0}',noScale:'no scale',
+ hCal1:'Scale: tap the <b>first point</b> of a segment of known length',hCal2:'Scale: <b>second point</b> of the segment',hNeedCal:'<b>Set the scale first</b> — otherwise lengths can’t be converted to mm',
+ hM1:'Tap the <b>first point</b> to measure',hM2:'Tap the <b>second point</b>',hIdle:'Press <b>“Measure”</b> or <b>“Scale”</b>',hSaved:'Scale saved — now press <b>“Measure”</b>',
+ sclDwg:'from DWG <span class="lab">(units: {0})</span>',sclPreset:'1:{0} <span class="lab">(PDF page size)</span>',sclSeg:'from segment {0}',page:'p. {0}',del:'Delete measurement {0}',empty:'Nothing measured yet.',
+ opening:'Opening “{0}”…',readErr:'<b>Couldn’t read the file</b>',openingDwg:'Opening drawing “{0}”… the first time may take a few seconds',
+ tooBig:'<b>The drawing is too large</b> for this device',dwgErr:'<b>Couldn’t open the drawing.</b> Try saving it from AutoCAD as DWG 2018 or DXF',
+ dwgOk:'Drawing opened, scale taken from the file. Press <b>“Measure”</b>',dwgOk2:'Drawing opened',badFmt:'<b>This format isn’t supported.</b> Open a PDF, DWG or DXF',
+ noPdfLib:'The PDF library didn’t load',pdfErr:'<b>Couldn’t open the file.</b> Is it really a PDF?',pdfOk:'File opened. Start with <b>“Scale”</b>',renderErr:'Couldn’t draw the page',
+ iosInstall:'To install: <b>Share</b> → <b>Add to Home Screen</b>',
+ dBed:'Bedroom',dLiving:'Living room',dKitchen:'Kitchen',dPlan:'Floor plan',dNote:'Scale 1:100 · dimensions in mm',
+ u1:'inches',u2:'feet',u4:'mm',u5:'cm',u6:'m',u14:'dm'},
+pt:{loc:'pt-BR',app:'Régua PDF',demo:'Desenho de exemplo',open:'Abrir',openL:'Abrir PDF, DWG ou DXF',prev:'Página anterior',next:'Próxima página',
+ vp:'Desenho: arraste para mover, pince ou role para dar zoom',zin:'Aproximar',zout:'Afastar',zfit:'Ajustar à tela',drop:'Solte o arquivo aqui',
+ scaleBtn:'Escala',scaleL:'Definir escala',measBtn:'Medir',measL:'Medir comprimento',more:'Configurações e lista de medições',scale:'Escala',notSet:'não definida',
+ preset:'Padrão…',presetL:'Escala padrão do desenho',meas:'Medições',units:'Unidades',undo:'Desfazer última',clear:'Limpar tudo',lang:'Idioma',
+ dlgT:'Comprimento real do segmento',dlgP:'Digite o comprimento real deste segmento — por exemplo, o de uma parede pela cota do desenho.',cancel:'Cancelar',saveScale:'Salvar escala',errNum:'Digite um número positivo',
+ mm:'mm',cm:'cm',m:'m',calLabel:'escala: {0}',noScale:'sem escala',
+ hCal1:'Escala: toque no <b>primeiro ponto</b> de um segmento de comprimento conhecido',hCal2:'Escala: <b>segundo ponto</b> do segmento',hNeedCal:'<b>Defina a escala primeiro</b> — sem ela não dá para converter em mm',
+ hM1:'Toque no <b>primeiro ponto</b> da medição',hM2:'Toque no <b>segundo ponto</b>',hIdle:'Toque em <b>“Medir”</b> ou <b>“Escala”</b>',hSaved:'Escala salva — agora toque em <b>“Medir”</b>',
+ sclDwg:'do DWG <span class="lab">(unidades: {0})</span>',sclPreset:'1:{0} <span class="lab">(pelo tamanho do PDF)</span>',sclSeg:'pelo segmento {0}',page:'pág. {0}',del:'Excluir medição {0}',empty:'Nada medido ainda.',
+ opening:'Abrindo “{0}”…',readErr:'<b>Não foi possível ler o arquivo</b>',openingDwg:'Abrindo o desenho “{0}”… na primeira vez pode levar alguns segundos',
+ tooBig:'<b>O desenho é grande demais</b> para este aparelho',dwgErr:'<b>Não foi possível abrir o desenho.</b> Tente salvá-lo no AutoCAD como DWG 2018 ou DXF',
+ dwgOk:'Desenho aberto, escala lida do arquivo. Toque em <b>“Medir”</b>',dwgOk2:'Desenho aberto',badFmt:'<b>Este formato não é suportado.</b> Abra um PDF, DWG ou DXF',
+ noPdfLib:'A biblioteca de PDF não carregou',pdfErr:'<b>Não foi possível abrir o arquivo.</b> É mesmo um PDF?',pdfOk:'Arquivo aberto. Comece por <b>“Escala”</b>',renderErr:'Não foi possível desenhar a página',
+ iosInstall:'Para instalar: <b>Compartilhar</b> → <b>Adicionar à Tela de Início</b>',
+ dBed:'Quarto',dLiving:'Sala',dKitchen:'Cozinha',dPlan:'Planta baixa',dNote:'Escala 1:100 · cotas em mm',
+ u1:'polegadas',u2:'pés',u4:'mm',u5:'cm',u6:'m',u14:'dm'}};
+let lang='ru';
+try{lang=localStorage.getItem('pdfruler:lang')||''}catch(e){}
+if(!I18N[lang]){const n=(navigator.languages&&navigator.languages[0]||navigator.language||'en').toLowerCase();lang=/^(ru|uk|be|kk)/.test(n)?'ru':/^pt/.test(n)?'pt':'en'}
+const t=(k,...a)=>{let s=(I18N[lang][k]!=null?I18N[lang][k]:I18N.ru[k])||k;a.forEach((v,i)=>{s=s.replace('{'+i+'}',v)});return s};
+
 const $=s=>document.querySelector(s);
 const vp=$('#vp'),stage=$('#stage'),cv=$('#cv'),ov=$('#ov'),hint=$('#hint');
-const U={mm:1,cm:10,m:1000},UN={mm:'мм',cm:'см',m:'м'};
+const U={mm:1,cm:10,m:1000};
 const PT_MM=25.4/72; // 1 pt PDF = 0.3528 мм на бумаге
-let doc=null,dwg=null,pageNum=1,pages=1,pageW=842,pageH=595,key='demo';
+const ANDROID=location.hostname==='appassets.androidplatform.net';
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let doc=null,dwg=null,pageNum=1,pages=1,pageW=842,pageH=595,key='demo',fileName='';
 let view={x:0,y:0,k:1},mode=null,pending=[],hover=null;
-let st={cal:null,meas:[]}; // cal:{a,b,real,mmpp,page,preset}
+let st={cal:null,meas:[]}; // cal:{a,b,real,mmpp,page,preset|dwg}
 let unit='mm',rsNow=0,rTimer=0,renderId=0;
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
 try{unit=localStorage.getItem('pdfruler:unit')||'mm'}catch(e){}
+if(IOS)$('#file').removeAttribute('accept'); // iOS иначе не даёт выбрать .dwg
 
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const nf=(v,d)=>v.toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:0});
-function fmt(mm,u=unit){const v=mm/U[u];const d=u==='mm'?(v<100?1:0):u==='cm'?1:3;return nf(v,d)+' '+UN[u]}
+const nf=(v,d)=>v.toLocaleString(t('loc'),{maximumFractionDigits:d,minimumFractionDigits:0});
+function fmt(mm,u=unit){const v=mm/U[u];const d=u==='mm'?(v<100?1:0):u==='cm'?1:3;return nf(v,d)+' '+t(u)}
 const realOf=(a,b)=>st.cal?dist(a,b)*st.cal.mmpp:null;
 
 function save(){try{localStorage.setItem('pdfruler:'+key,JSON.stringify(st))}catch(e){}}
 function load(){try{const s=JSON.parse(localStorage.getItem('pdfruler:'+key)||'null');if(s&&Array.isArray(s.meas))return s}catch(e){}return null}
+
+function applyLang(){
+  document.documentElement.lang=lang;document.title=t('app');
+  document.querySelectorAll('[data-t]').forEach(el=>{el.textContent=t(el.dataset.t)});
+  document.querySelectorAll('[data-ta]').forEach(el=>el.setAttribute('aria-label',t(el.dataset.ta)));
+  document.querySelectorAll('[data-u]').forEach(b=>b.textContent=t(b.dataset.u));
+  document.querySelectorAll('#runit option').forEach(o=>o.textContent=t(o.value));
+  document.querySelectorAll('#lseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===lang));
+  if(fileName)$('#fname').textContent=fileName;
+}
 
 /* ---------- отрисовка листа ---------- */
 function drawDemo(ctx,rs){
@@ -184,16 +268,16 @@ function drawDemo(ctx,rs){
   ctx.lineWidth=.8;ctx.strokeStyle='#333';ctx.beginPath();ctx.arc(X(3500),Y(2600),900*f,Math.PI/2,Math.PI);ctx.stroke();
   ctx.fillStyle='#e8eefc';ctx.fillRect(X(5200),Y(-150),1800*f,300*f);ctx.fillRect(X(9000),Y(6850),1800*f,300*f);
   ctx.strokeStyle='#111';ctx.lineWidth=.5;ctx.strokeRect(X(5200),Y(-150),1800*f,300*f);ctx.strokeRect(X(9000),Y(6850),1800*f,300*f);
-  ctx.font='11px Inter,sans-serif';ctx.fillStyle='#111';ctx.textAlign='center';
-  const dim=(x1,x2,y,t)=>{ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(X(x1),y);ctx.lineTo(X(x2),y);[x1,x2].forEach(x=>{ctx.moveTo(X(x),y-6);ctx.lineTo(X(x),y+6);ctx.moveTo(X(x)-3,y+3);ctx.lineTo(X(x)+3,y-3)});ctx.stroke();ctx.fillText(t,(X(x1)+X(x2))/2,y-4)};
+  ctx.font='11px Arial,sans-serif';ctx.fillStyle='#111';ctx.textAlign='center';
+  const dim=(x1,x2,y,s)=>{ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(X(x1),y);ctx.lineTo(X(x2),y);[x1,x2].forEach(x=>{ctx.moveTo(X(x),y-6);ctx.lineTo(X(x),y+6);ctx.moveTo(X(x)-3,y+3);ctx.lineTo(X(x)+3,y-3)});ctx.stroke();ctx.fillText(s,(X(x1)+X(x2))/2,y-4)};
   dim(0,3500,oy-34,'3500');dim(3500,12000,oy-34,'8500');dim(0,12000,oy-56,'12000');
   ctx.save();ctx.translate(ox-40,oy+H/2);ctx.rotate(-Math.PI/2);ctx.fillText('7000',0,-4);ctx.restore();
   ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(ox-40,oy);ctx.lineTo(ox-40,oy+H);ctx.stroke();
-  ctx.font='600 13px Inter,sans-serif';ctx.fillStyle='#555';
-  ctx.fillText('Спальня',X(1750),Y(3600));ctx.fillText('Гостиная',X(7750),Y(2000));ctx.fillText('Кухня',X(7750),Y(5600));
+  ctx.font='bold 13px Arial,sans-serif';ctx.fillStyle='#555';
+  ctx.fillText(t('dBed'),X(1750),Y(3600));ctx.fillText(t('dLiving'),X(7750),Y(2000));ctx.fillText(t('dKitchen'),X(7750),Y(5600));
   ctx.textAlign='left';ctx.strokeStyle='#111';ctx.strokeRect(pageW-230,pageH-80,210,60);
-  ctx.font='600 12px Inter,sans-serif';ctx.fillStyle='#111';ctx.fillText('План этажа',pageW-220,pageH-58);
-  ctx.font='11px Inter,sans-serif';ctx.fillText('М 1:100 · размеры в мм',pageW-220,pageH-38);
+  ctx.font='bold 12px Arial,sans-serif';ctx.fillStyle='#111';ctx.fillText(t('dPlan'),pageW-220,pageH-58);
+  ctx.font='11px Arial,sans-serif';ctx.fillText(t('dNote'),pageW-220,pageH-38);
 }
 function renderDwg(){
   const dpr=window.devicePixelRatio||1,k=view.k,w=vp.clientWidth/k,h=vp.clientHeight/k,x=-view.x/k,y=-view.y/k;
@@ -215,10 +299,11 @@ async function render(force){
   if(doc){
     try{const page=await doc.getPage(pageNum);if(id!==renderId)return;
       await page.render({canvasContext:ctx,viewport:page.getViewport({scale:want})}).promise}
-    catch(e){if(id===renderId)setHint('Не удалось отрисовать страницу');return}
+    catch(e){if(id===renderId)setHint(t('renderErr'));return}
   }else drawDemo(ctx,want);
   if(id!==renderId)return;
   rsNow=want;cv.style.cssText='';cv.width=tmp.width;cv.height=tmp.height;cv.getContext('2d').drawImage(tmp,0,0);
+  tmp.width=tmp.height=0; // iPhone ограничивает общую память холстов — освобождаем сразу
 }
 const schedule=()=>{clearTimeout(rTimer);rTimer=setTimeout(()=>render(),180)};
 
@@ -227,51 +312,60 @@ function apply(){stage.style.width=pageW+'px';stage.style.height=pageH+'px';
   stage.style.transform=`translate(${view.x}px,${view.y}px) scale(${view.k})`;drawOv();schedule()}
 function fit(){const r=vp.getBoundingClientRect();const k=Math.min((r.width-24)/pageW,(r.height-24)/pageH);
   view={k,x:(r.width-pageW*k)/2,y:(r.height-pageH*k)/2};apply()}
-function zoomAt(mx,my,f){const k=Math.min(40,Math.max(.05,view.k*f));const px=(mx-view.x)/view.k,py=(my-view.y)/view.k;
+function zoomAt(mx,my,f){const k=Math.min(60,Math.max(.03,view.k*f));const px=(mx-view.x)/view.k,py=(my-view.y)/view.k;
   view={k,x:mx-px*k,y:my-py*k};apply()}
 const local=e=>{const r=vp.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}};
 const toPt=e=>{const l=local(e);return{x:(l.x-view.x)/view.k,y:(l.y-view.y)/view.k}};
 
 /* ---------- оверлей ---------- */
+// Крест на точке: постоянного размера на экране при любом зуме, на коротких отрезках уменьшается,
+// в центре — просвет, чтобы было видно саму точку чертежа
+function cross(p,col,armPx){
+  const k=view.k,a=armPx/k,gp=Math.min(2.5,armPx/4)/k,x=p.x,y=p.y;
+  const d=`M${x-a} ${y}H${x-gp}M${x+gp} ${y}H${x+a}M${x} ${y-a}V${y-gp}M${x} ${y+gp}V${y+a}`;
+  return `<path d="${d}" stroke="#fff" stroke-width="${4.5/k}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="${col}" stroke-width="${1.8/k}" stroke-linecap="square" fill="none"/>`}
 function line(a,b,cls,label,i){
-  const k=view.k,r=5/k,t=7/k,ang=Math.atan2(b.y-a.y,b.x-a.x),nx=-Math.sin(ang)*t,ny=Math.cos(ang)*t;
+  const k=view.k,ang=Math.atan2(b.y-a.y,b.x-a.x),lenPx=dist(a,b)*k;
   const mx=(a.x+b.x)/2,my=(a.y+b.y)/2;let deg=ang*180/Math.PI;if(deg>90)deg-=180;if(deg<-90)deg+=180;
-  const col=cls==='cal'?'#ff6a1a':'#1240e0';
+  const col=cls==='cal'?'#ff6a1a':'#1240e0',arm=Math.max(5,Math.min(11,lenPx/3));
+  const sn=Math.sin(deg*Math.PI/180),cs=Math.cos(deg*Math.PI/180),showLbl=lenPx>24;
   return `<g>
-  <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${2.2/k}" ${cls==='cal'?`stroke-dasharray="${8/k} ${4/k}"`:''} ${cls==='pre'?'opacity=".6"':''}/>
-  ${[a,b].map(p=>`<line x1="${p.x-nx}" y1="${p.y-ny}" x2="${p.x+nx}" y2="${p.y+ny}" stroke="${col}" stroke-width="${2/k}"/><circle cx="${p.x}" cy="${p.y}" r="${r}" fill="#fff" stroke="${col}" stroke-width="${2/k}"/>`).join('')}
-  ${label?`<text x="${mx}" y="${my}" transform="rotate(${deg} ${mx} ${my}) translate(0 ${-9/k})" text-anchor="middle" font-size="${13/k}" font-weight="600" font-family="Inter,sans-serif" fill="${col}" stroke="#fff" stroke-width="${4/k}" paint-order="stroke">${label}</text>`:''}
-  ${i?`<g transform="translate(${-Math.sin(deg*Math.PI/180)*13/k} ${Math.cos(deg*Math.PI/180)*13/k})"><circle cx="${mx}" cy="${my}" r="${8/k}" fill="#12a150" stroke="#fff" stroke-width="${1.5/k}"/><text x="${mx}" y="${my}" dy=".35em" text-anchor="middle" font-size="${10/k}" font-weight="700" font-family="Inter,sans-serif" fill="#fff">${i}</text></g>`:''}</g>`}
+  <line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${col}" stroke-width="${1.8/k}" ${cls==='cal'?`stroke-dasharray="${8/k} ${4/k}"`:''} ${cls==='pre'?'opacity=".6"':''}/>
+  ${cross(a,col,arm)}${cross(b,col,arm)}
+  ${label&&showLbl?`<text x="${mx}" y="${my}" transform="rotate(${deg} ${mx} ${my}) translate(0 ${-9/k})" text-anchor="middle" font-size="${13/k}" font-weight="600" font-family="Arial,sans-serif" fill="${col}" stroke="#fff" stroke-width="${4/k}" paint-order="stroke">${esc(label)}</text>`:''}
+  ${i?`<g transform="translate(${-sn*13/k} ${cs*13/k})"><circle cx="${mx}" cy="${my}" r="${8/k}" fill="#12a150" stroke="#fff" stroke-width="${1.5/k}"/><text x="${mx}" y="${my}" dy=".35em" text-anchor="middle" font-size="${10/k}" font-weight="700" font-family="Arial,sans-serif" fill="#fff">${i}</text></g>`:''}</g>`}
 function drawOv(){
   ov.setAttribute('viewBox',`0 0 ${pageW} ${pageH}`);let h='';const c=st.cal;
-  if(c&&c.a&&c.page===pageNum)h+=line(c.a,c.b,'cal','масштаб: '+fmt(c.real));
-  st.meas.forEach((m,i)=>{if(m.page===pageNum)h+=line(m.a,m.b,'m',st.cal?fmt(realOf(m.a,m.b)):'нет масштаба',i+1)});
+  if(c&&c.a&&c.page===pageNum)h+=line(c.a,c.b,'cal',t('calLabel',fmt(c.real)));
+  st.meas.forEach((m,i)=>{if(m.page===pageNum)h+=line(m.a,m.b,'m',st.cal?fmt(realOf(m.a,m.b)):t('noScale'),i+1)});
   if(pending.length){const a=pending[0],cls=mode==='cal'?'cal':'pre';
     if(hover&&dist(a,hover)>0)h+=line(a,hover,cls,mode==='meas'&&st.cal?fmt(realOf(a,hover)):'');
-    else h+=`<circle cx="${a.x}" cy="${a.y}" r="${6/view.k}" fill="${mode==='cal'?'#ff6a1a':'#1240e0'}"/>`}
+    else h+=cross(a,mode==='cal'?'#ff6a1a':'#1240e0',11)}
   ov.innerHTML=h}
 
 /* ---------- панель ---------- */
-let hintT=0;function setHint(t,keep){hint.innerHTML=t;hint.classList.remove('fade');clearTimeout(hintT);if(t&&!keep)hintT=setTimeout(()=>hint.classList.add('fade'),2600)}
+let hintT=0;
+function setHint(s,keep){hint.innerHTML=s;hint.classList.remove('fade');clearTimeout(hintT);
+  if(s&&keep!==true)hintT=setTimeout(()=>hint.classList.add('fade'),typeof keep==='number'?keep:2600)}
 function modeHint(){
-  if(mode==='cal')setHint(pending.length?'Масштаб: <b>вторая точка</b> отрезка':'Масштаб: коснитесь <b>первой точки</b> отрезка известной длины');
-  else if(mode==='meas')setHint(!st.cal?'<b>Сначала задайте масштаб</b> — иначе длину не перевести в мм':pending.length?'Коснитесь <b>второй точки</b>':'Коснитесь <b>первой точки</b> измерения');
+  if(mode==='cal')setHint(pending.length?t('hCal2'):t('hCal1'));
+  else if(mode==='meas')setHint(!st.cal?t('hNeedCal'):pending.length?t('hM2'):t('hM1'));
   else setHint('');
   vp.classList.toggle('picking',!!mode);
   $('#tcal').setAttribute('aria-pressed',mode==='cal');$('#tmeas').setAttribute('aria-pressed',mode==='meas');
 }
 function setMode(m){mode=mode===m?null:m;pending=[];hover=null;modeHint();drawOv()}
 function ui(){
-  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===unit));
+  document.querySelectorAll('#useg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.u===unit));
   const c=st.cal;
   $('#preset').disabled=!!dwg;
-  $('#scl').innerHTML=!c?'<span class="warn">не задан</span>':c.dwg?`из DWG <span class="lab">(единицы: ${dwg&&dwg.units?dwg.units:'мм'})</span>`:c.preset?`1:${c.preset} <span class="lab">(по формату PDF)</span>`:`по отрезку ${fmt(c.real)}${c.page!==pageNum?' <span class="lab">(стр. '+c.page+')</span>':''}`;
+  $('#scl').innerHTML=!c?`<span class="warn">${t('notSet')}</span>`:c.dwg?t('sclDwg',dwg&&dwg.unitsCode?t('u'+dwg.unitsCode):t('u4')):c.preset?t('sclPreset',c.preset):t('sclSeg',fmt(c.real))+(c.page!==pageNum?' <span class="lab">('+t('page',c.page)+')</span>':'');
   $('#preset').value=c&&c.preset?String(c.preset):'';
   const last=st.meas[st.meas.length-1];
-  $('#big').innerHTML=last&&c?fmt(realOf(last.a,last.b)).replace(/ (\S+)$/,'<small>$1</small>'):'—';
-  $('#rlab').textContent=last?'№'+st.meas.length:(c?'':'нет масштаба');
+  $('#big').innerHTML=last&&c?esc(fmt(realOf(last.a,last.b))).replace(/ (\S+)$/,'<small>$1</small>'):'—';
+  $('#rlab').textContent=last?'№'+st.meas.length:(c?'':t('noScale'));
   $('#cnt').textContent=st.meas.length?'· '+st.meas.length:'';
-  $('#list').innerHTML=st.meas.length?st.meas.map((m,i)=>`<li><span class="n">${i+1}</span><span class="v">${c?fmt(realOf(m.a,m.b)):'нет масштаба'}</span>${pages>1?`<span class="p">стр. ${m.page}</span>`:''}<button class="x" data-i="${i}" aria-label="Удалить измерение ${i+1}">×</button></li>`).join(''):'<li class="empty">Пока ничего не измерено.</li>';
+  $('#list').innerHTML=st.meas.length?st.meas.map((m,i)=>`<li><span class="n">${i+1}</span><span class="v">${esc(c?fmt(realOf(m.a,m.b)):t('noScale'))}</span>${pages>1?`<span class="p">${t('page',m.page)}</span>`:''}<button class="x" data-i="${i}" aria-label="${esc(t('del',i+1))}">×</button></li>`).join(''):`<li class="empty">${t('empty')}</li>`;
   drawOv()}
 
 /* ---------- жесты ---------- */
@@ -281,20 +375,21 @@ function hitHandle(e){const p=toPt(e),R=22/view.k;let best=null,bd=R;
   st.meas.forEach(m=>{if(m.page===pageNum)test(m)});if(st.cal&&st.cal.a&&st.cal.page===pageNum)test(st.cal,'cal');return best}
 vp.addEventListener('pointerdown',e=>{
   if(e.target.closest('.zoom'))return;
-  vp.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,local(e));
+  try{vp.setPointerCapture(e.pointerId)}catch(err){}
+  ptrs.set(e.pointerId,local(e));
   if(ptrs.size===1){const h=hitHandle(e);g={t:h?'drag':'tap',h,s:local(e),vx:view.x,vy:view.y}}
-  else if(ptrs.size===2){const [p,q]=[...ptrs.values()];g={t:'pinch',d0:dist(p,q),k0:view.k,m0:{x:(p.x+q.x)/2,y:(p.y+q.y)/2},vx:view.x,vy:view.y}}
+  else if(ptrs.size===2){const [p,q]=[...ptrs.values()];g={t:'pinch',d0:dist(p,q)||1,k0:view.k,m0:{x:(p.x+q.x)/2,y:(p.y+q.y)/2},vx:view.x,vy:view.y}}
 });
 vp.addEventListener('pointermove',e=>{
-  if(!ptrs.has(e.pointerId)){if(mode&&pending.length&&e.pointerType==='mouse'){hover=toPt(e);drawOv()}return}
+  if(!ptrs.has(e.pointerId)){if(mode&&pending.length&&e.pointerType==='mouse'){hover=snapPt(toPt(e));drawOv()}return}
   ptrs.set(e.pointerId,local(e));if(!g)return;const l=local(e);
   if(g.t==='tap'&&dist(l,g.s)>7)g.t='pan';
   if(g.t==='pan'){view.x=g.vx+l.x-g.s.x;view.y=g.vy+l.y-g.s.y;apply()}
   else if(g.t==='drag'){g.moved=true;const p=snapPt(toPt(e));g.h.obj[g.h.s]=p;
     if(g.h.arr==='cal'){const c=st.cal;c.mmpp=c.real/dist(c.a,c.b)}ui()}
   else if(g.t==='pinch'&&ptrs.size===2){const [p,q]=[...ptrs.values()];const d=dist(p,q),m={x:(p.x+q.x)/2,y:(p.y+q.y)/2};
-    const k=Math.min(40,Math.max(.05,g.k0*d/g.d0)),px=(g.m0.x-g.vx)/g.k0,py=(g.m0.y-g.vy)/g.k0;view={k,x:m.x-px*k,y:m.y-py*k};apply()}
-  if(mode&&pending.length&&g.t!=='pinch'&&g.t!=='pan'){hover=toPt(e);drawOv()}
+    const k=Math.min(60,Math.max(.03,g.k0*d/g.d0)),px=(g.m0.x-g.vx)/g.k0,py=(g.m0.y-g.vy)/g.k0;view={k,x:m.x-px*k,y:m.y-py*k};apply()}
+  if(mode&&pending.length&&g.t!=='pinch'&&g.t!=='pan'){hover=snapPt(toPt(e));drawOv()}
 });
 function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(g&&g.t==='tap'&&ptrs.size===0)addPoint(toPt(e));
@@ -303,11 +398,13 @@ function up(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(ptrs.size===0)g=null;else if(g&&g.t==='pinch')g={t:'none'}}
 vp.addEventListener('pointerup',up);vp.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);if(!ptrs.size)g=null});
 vp.addEventListener('wheel',e=>{e.preventDefault();const l=local(e);zoomAt(l.x,l.y,Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)))},{passive:false});
+// Safari на iPhone: не даём браузеру масштабировать всю страницу
+['gesturestart','gesturechange'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
 
 function snapPt(p){if(!dwg)return p;const q=DWG.snapTo(dwg,p,16/view.k);return q||p}
 function addPoint(p){
   if(mode)p=snapPt(p);
-  if(!mode){if(!st.meas.length)setHint('Нажмите <b>«Измерить длину»</b> или <b>«Задать масштаб»</b>');return}
+  if(!mode){if(!st.meas.length)setHint(t('hIdle'));return}
   pending.push(p);
   if(pending.length===2){const [a,b]=pending;
     if(dist(a,b)*view.k<4){pending=[a];return}
@@ -321,10 +418,10 @@ function openDlg(a,b){calAB=[a,b];$('#derr').textContent='';$('#rlen').value='';
 function closeDlg(){$('#dlg').hidden=true;pending=[];hover=null;calAB=null;modeHint();drawOv()}
 $('#dlgf').addEventListener('submit',e=>{e.preventDefault();
   const v=parseFloat(String($('#rlen').value).replace(',','.'));
-  if(!(v>0)){$('#derr').textContent='Введите положительное число';return}
+  if(!(v>0)){$('#derr').textContent=t('errNum');return}
   const real=v*U[$('#runit').value],[a,b]=calAB;
   st.cal={a,b,real,mmpp:real/dist(a,b),page:pageNum};save();
-  mode=null;closeDlg();ui();setHint('Масштаб сохранён — теперь <b>«Измерить длину»</b>');setTimeout(()=>{if(!mode)setHint('')},2500)});
+  mode=null;closeDlg();ui();setHint(t('hSaved'))});
 $('#dcancel').onclick=closeDlg;
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeDlg()});
 
@@ -335,7 +432,9 @@ $('#more').onclick=()=>setOpen(!panel.classList.contains('open'));
 try{setOpen(localStorage.getItem('pdfruler:open')==='1')}catch(e){}
 $('#tcal').onclick=()=>setMode('cal');
 $('#tmeas').onclick=()=>setMode('meas');
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{unit=b.dataset.u;try{localStorage.setItem('pdfruler:unit',unit)}catch(e){}ui()});
+document.querySelectorAll('#useg button').forEach(b=>b.onclick=()=>{unit=b.dataset.u;try{localStorage.setItem('pdfruler:unit',unit)}catch(e){}ui()});
+document.querySelectorAll('#lseg button').forEach(b=>b.onclick=()=>{lang=b.dataset.l;try{localStorage.setItem('pdfruler:lang',lang)}catch(e){}
+  applyLang();ui();modeHint();if(!doc&&!dwg){rsNow=0;render(true)}});
 $('#preset').onchange=e=>{const n=+e.target.value;if(!n)return;st.cal={preset:n,mmpp:PT_MM*n,real:0,page:pageNum};save();ui()};
 $('#list').onclick=e=>{const b=e.target.closest('.x');if(!b)return;st.meas.splice(+b.dataset.i,1);save();ui()};
 $('#undo').onclick=()=>{if(pending.length){pending=[];modeHint();drawOv();return}st.meas.pop();save();ui()};
@@ -348,35 +447,36 @@ document.addEventListener('keydown',e=>{if(!$('#dlg').hidden){if(e.key==='Escape
   else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();$('#undo').click()}
   else if(e.target.tagName!=='INPUT'&&e.target.tagName!=='SELECT'){if(e.key==='m'||e.key==='ь')setMode('meas');if(e.key==='s'||e.key==='ы')setMode('cal')}});
 
-/* ---------- открытие PDF ---------- */
+/* ---------- открытие файлов ---------- */
 $('#openb').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{const f=e.target.files[0];if(f)openFile(f);e.target.value=''};
-['dragenter','dragover'].forEach(t=>vp.addEventListener(t,e=>{e.preventDefault();vp.classList.add('over')}));
-['dragleave','drop'].forEach(t=>vp.addEventListener(t,e=>{e.preventDefault();vp.classList.remove('over')}));
+['dragenter','dragover'].forEach(n=>vp.addEventListener(n,e=>{e.preventDefault();vp.classList.add('over')}));
+['dragleave','drop'].forEach(n=>vp.addEventListener(n,e=>{e.preventDefault();vp.classList.remove('over')}));
 vp.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)openFile(f)});
+function opened(f){key=f.name+':'+f.size;fileName=f.name;$('#fname').textContent=f.name}
 async function openFile(f){
-  const nm=f.name.replace(/[<>&]/g,'');
-  setHint('Открываю «'+nm+'»…',true);
-  let data;try{data=new Uint8Array(await f.arrayBuffer())}catch(e){setHint('<b>Не удалось прочитать файл</b>');return}
-  const head=String.fromCharCode(...data.slice(0,6));
+  const nm=esc(f.name);
+  setHint(t('opening',nm),true);
+  let data;try{data=new Uint8Array(await f.arrayBuffer())}catch(e){setHint(t('readErr'));return}
+  const head=String.fromCharCode.apply(null,data.slice(0,6));
   const isDwg=/^AC10\d\d/.test(head),isDxf=!isDwg&&(/\.dxf$/i.test(f.name)||/^\s*0\s*\r?\n\s*SECTION/.test(new TextDecoder().decode(data.slice(0,64))));
-  if(isDwg||isDxf){window.__dwgName=f.name;
-    setHint('Открываю чертёж «'+nm+'»… первый раз это может занять несколько секунд',true);
+  if(isDwg||isDxf){
+    setHint(t('openingDwg',nm),true);
     let d;try{d=await DWG.parse(data,isDxf)}
-    catch(err){setHint(String(err&&err.message||'').includes('memory')?'<b>Чертёж слишком большой</b> для телефона':'<b>Не удалось открыть чертёж.</b> Попробуйте сохранить его в AutoCAD в формате DWG 2018 или DXF');return}
-    dwg=d;doc=null;pages=1;key=f.name+':'+f.size;$('#fname').textContent=f.name;
+    catch(err){setHint(/memory/i.test(String(err&&err.message||''))?t('tooBig'):t('dwgErr'),8000);return}
+    dwg=d;doc=null;pages=1;opened(f);
     st=load()||{cal:{dwg:true,mmpp:d.mmpp,real:0,page:1},meas:[]};
     if(st.cal&&st.cal.dwg)st.cal.mmpp=d.mmpp;
     mode=null;pending=[];await goPage(1);modeHint();
-    setHint(st.cal&&st.cal.dwg?'Чертёж открыт, масштаб взят из файла. Нажмите <b>«Измерить»</b>':'Чертёж открыт');
+    setHint(st.cal&&st.cal.dwg?t('dwgOk'):t('dwgOk2'),4000);
     return}
-  if(!/^%PDF/.test(head)&&!/\.pdf$/i.test(f.name)){setHint('<b>Этот формат не поддерживается.</b> Откройте PDF, DWG или DXF');return}
-  if(!window.pdfjsLib){setHint('Не загрузилась библиотека PDF');return}
+  if(!/^%PDF/.test(head)&&!/\.pdf$/i.test(f.name)){setHint(t('badFmt'),6000);return}
+  if(!window.pdfjsLib){setHint(t('noPdfLib'));return}
   let pd;try{pd=await pdfjsLib.getDocument({data}).promise}
-  catch(err){setHint('<b>Не удалось открыть файл.</b> Это точно PDF?');return}
-  doc=pd;dwg=null;pages=doc.numPages;key=f.name+':'+f.size;$('#fname').textContent=f.name;
+  catch(err){setHint(t('pdfErr'),6000);return}
+  doc=pd;dwg=null;pages=doc.numPages;opened(f);
   st=load()||{cal:null,meas:[]};mode=null;pending=[];await goPage(1);modeHint();
-  if(!st.cal)setHint('Файл открыт. Начните с <b>«Задать масштаб»</b>')}
+  if(!st.cal)setHint(t('pdfOk'),4000)}
 async function goPage(n){pageNum=Math.min(pages,Math.max(1,n));
   if(doc){const p=await doc.getPage(pageNum),v=p.getViewport({scale:1});pageW=v.width;pageH=v.height}
   else if(dwg){pageW=dwg.W;pageH=dwg.H}
@@ -387,15 +487,22 @@ new ResizeObserver(()=>{if(vp.clientWidth){drawOv();if(dwg)schedule()}}).observe
 
 /* ---------- мосты для Android ---------- */
 window.__state=()=>({dwg,view,st});
-window.openShared=async name=>{try{const r=await fetch('/shared/'+Date.now());if(!r.ok)throw 0;const b=await r.blob();openFile(new File([b],name||'document.pdf'))}catch(e){setHint('<b>Не удалось открыть файл</b>')}};
+window.openShared=async name=>{try{const r=await fetch('/shared/'+Date.now());if(!r.ok)throw 0;const b=await r.blob();openFile(new File([b],name||'document.pdf'))}catch(e){setHint(t('readErr'))}};
 window.onBack=()=>{if(!$('#dlg').hidden){closeDlg();return true}if(mode){mode=null;pending=[];modeHint();drawOv();return true}if($('#panel').classList.contains('open')){$('#more').click();return true}return false};
 
+/* ---------- веб-версия: работа без интернета и подсказка по установке на iPhone ---------- */
+if(!ANDROID&&location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const standalone=window.navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+
 /* ---------- демо при старте ---------- */
+applyLang();
 {const f=72/25.4/100,ox=150,oy=150;
  const saved=load();
  st=saved||{cal:{a:{x:ox,y:oy-34},b:{x:ox+3500*f,y:oy-34},real:3500,mmpp:3500/(3500*f),page:1},
    meas:[{a:{x:ox+9800*f,y:oy+4000*f},b:{x:ox+9800*f,y:oy+7000*f},page:1}]};}
 goPage(1);
+if(IOS&&!ANDROID&&!standalone&&location.protocol==='https:'){let shown=null;try{shown=localStorage.getItem('pdfruler:iosHint')}catch(e){}
+  if(!shown){setTimeout(()=>setHint(t('iosInstall'),9000),800);try{localStorage.setItem('pdfruler:iosHint','1')}catch(e){}}}
 }
 </script>
 </body>
